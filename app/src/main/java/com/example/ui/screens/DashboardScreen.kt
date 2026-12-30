@@ -95,6 +95,8 @@ fun DashboardScreen(
     onOpenAppSettings: () -> Unit,
     onRevokeClient: (String) -> Unit,
     onRevokeAllClients: () -> Unit,
+    onStartScreenMirror: () -> Unit = {},
+    onStopScreenMirror: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val status = uiState.serverStatus
@@ -286,6 +288,47 @@ fun DashboardScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Phone Screen Mirror Card
+            item {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = ObsidianSurface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (uiState.screenMirrorActive) CyanPrimary.copy(alpha = 0.55f) else ObsidianBorder
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("Phone Screen Mirror", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = if (uiState.screenMirrorActive) {
+                                "Your phone screen is live on the laptop dashboard (Screen Mirror page). Open any app, like a movie app, and watch it there without downloading."
+                            } else {
+                                "Show this phone's screen live on the laptop dashboard, so you can watch any app there without downloading. Start the server first, then tap Start mirror and allow screen capture."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (uiState.screenMirrorActive) {
+                            OutlinedButton(
+                                onClick = onStopScreenMirror,
+                                modifier = Modifier.fillMaxWidth().testTag("stop_screen_mirror_button")
+                            ) { Text("Stop mirror") }
+                        } else {
+                            Button(
+                                onClick = onStartScreenMirror,
+                                enabled = isRunning,
+                                modifier = Modifier.fillMaxWidth().testTag("start_screen_mirror_button")
+                            ) { Text("Start mirror") }
                         }
                     }
                 }

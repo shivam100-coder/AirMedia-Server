@@ -106,6 +106,12 @@
     pageIndicator: document.getElementById("pageIndicator"),
 
     settingsContainer: document.getElementById("settingsContainer"),
+    screenContainer: document.getElementById("screenContainer"),
+    screenMirrorImg: document.getElementById("screenMirrorImg"),
+    screenMirrorWaiting: document.getElementById("screenMirrorWaiting"),
+    screenMirrorStatus: document.getElementById("screenMirrorStatus"),
+    screenMirrorWrap: document.getElementById("screenMirrorWrap"),
+    btnScreenFullscreen: document.getElementById("btnScreenFullscreen"),
     settingsServerUrl: document.getElementById("settingsServerUrl"),
     btnSettingsTest: document.getElementById("btnSettingsTest"),
     btnSettingsSaveUrl: document.getElementById("btnSettingsSaveUrl"),
@@ -489,6 +495,46 @@
     els.workspaceView.hidden = false;
   }
 
+
+  // Screen mirror: live phone screen (MJPEG) from /api/screen/stream.
+  let screenMirrorTimer = null;
+  async function refreshScreenMirror() {
+    try {
+      const res = await apiFetch("/api/screen/status");
+      const active = !!(res.data && res.data.active);
+      if (els.screenMirrorStatus) {
+        els.screenMirrorStatus.textContent = active
+          ? "Mirror is live — phone screen is showing above"
+          : "Mirror is off — start it from the AirMedia app on your phone";
+      }
+      if (els.screenMirrorWaiting) els.screenMirrorWaiting.hidden = active;
+      if (els.screenMirrorImg) {
+        els.screenMirrorImg.hidden = !active;
+        if (active && !els.screenMirrorImg.src) {
+          els.screenMirrorImg.src = buildMediaUrl("/api/screen/stream") + "&t=" + Date.now();
+        }
+        if (!active && els.screenMirrorImg.src) els.screenMirrorImg.removeAttribute("src");
+      }
+    } catch (e) { /* server unreachable; next poll retries */ }
+  }
+  function startScreenMirrorPolling() {
+    refreshScreenMirror();
+    if (screenMirrorTimer) clearInterval(screenMirrorTimer);
+    screenMirrorTimer = setInterval(refreshScreenMirror, 3000);
+  }
+  function stopScreenMirrorPolling() {
+    if (screenMirrorTimer) clearInterval(screenMirrorTimer);
+    screenMirrorTimer = null;
+    if (els.screenMirrorImg) els.screenMirrorImg.removeAttribute("src");
+  }
+  if (els.btnScreenFullscreen) {
+    els.btnScreenFullscreen.addEventListener("click", () => {
+      if (els.screenMirrorWrap && els.screenMirrorWrap.requestFullscreen) {
+        els.screenMirrorWrap.requestFullscreen().catch(() => {});
+      }
+    });
+  }
+
   async function setSection(section) {
     state.section = section;
     state.page = 1;
@@ -503,8 +549,10 @@
     const s = state.section;
     const isMediaTab = s === "all" || s === "video" || s === "image" || s === "audio" || s === "document";
     els.dashboardContainer.hidden = s !== "dashboard";
-    els.mediaContainer.hidden = (s === "dashboard" || s === "settings");
+    els.mediaContainer.hidden = (s === "dashboard" || s === "settings" || s === "screen");
     els.settingsContainer.hidden = s !== "settings";
+    if (els.screenContainer) els.screenContainer.hidden = s !== "screen";
+    if (s !== "screen") stopScreenMirrorPolling();
     els.libraryControls.hidden = !isMediaTab;
     els.quickFilterPills.hidden = !isMediaTab;
 
@@ -517,13 +565,15 @@
       document: ["Documents", "Browse PDFs, Office files, text files, and archives from your phone"],
       favorites: ["Favorites", "Saved locally in this browser"],
       recent: ["Recently Played", "Resume videos or replay recent files"],
+      screen: ["Screen Mirror", "Your phone screen, live on this laptop — no download needed"],
       settings: ["Settings", "Manage connection URL, history, and shortcuts"]
     };
     const [t, sub] = titles[s] || titles.all;
     els.viewTitle.textContent = t;
     els.viewSubtitle.textContent = sub;
 
-    if (s === "dashboard") await loadDashboard();
+    if (s === "screen") startScreenMirrorPolling();
+    else if (s === "dashboard") await loadDashboard();
     else if (s === "settings") await loadSettingsInfo();
     else if (s === "favorites") {
       renderMediaGrid(els.mediaGrid, filterLocalItems(state.favorites), "No favorites yet. Tap the heart icon on any item.");

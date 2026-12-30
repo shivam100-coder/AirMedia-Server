@@ -874,3 +874,12 @@ kbd {
   .offline-banner { margin: 10px 14px 0; }
   .badge-pill { display: none; }
 }
+
+/* Screen mirror */
+.screen-mirror-wrap { position: relative; background: #000; border: 1px solid var(--border, #1e293b); border-radius: 16px; min-height: 420px; display: grid; place-items: center; overflow: hidden; }
+.screen-mirror-wrap img { max-width: 100%; max-height: 78vh; display: block; }
+.screen-mirror-wrap:fullscreen { border-radius: 0; }
+.screen-mirror-wrap:fullscreen img { max-height: 100vh; }
+.screen-mirror-waiting { text-align: center; padding: 40px 24px; max-width: 520px; }
+.screen-mirror-waiting h3 { margin: 0 0 10px; }
+.screen-mirror-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; }

@@ -19,6 +19,7 @@ import com.example.model.PermissionState
 import com.example.model.ServerConfig
 import com.example.model.ServerRuntimeStatus
 import com.example.service.MediaServerService
+import com.example.service.ScreenMirrorManager
 import com.example.service.ServerRuntimeHolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -47,7 +48,8 @@ data class AirMediaUiState(
     val updateInfo: UpdateInfo? = null,
     val updateChecking: Boolean = false,
     val updateMessage: String? = null,
-    val updateDismissed: Boolean = false
+    val updateDismissed: Boolean = false,
+    val screenMirrorActive: Boolean = false
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -65,6 +67,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         networkMonitor.startMonitoring()
         refreshSystemSnapshot()
         checkForUpdate(manual = false)
+        viewModelScope.launch {
+            ScreenMirrorManager.active.collect { active ->
+                _uiState.update { it.copy(screenMirrorActive = active) }
+            }
+        }
 
         viewModelScope.launch {
             ServerRuntimeHolder.status.collect { status ->

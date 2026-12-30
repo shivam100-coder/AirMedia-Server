@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Environment
 import android.os.Build
@@ -133,6 +134,18 @@ fun AirMediaApp(
             }
         }
         pendingDeleteId = null
+    }
+
+    val screenMirrorLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            com.example.service.ScreenMirrorService.start(context, result.resultCode, data)
+            showMessage("Screen mirror starting. Open the Screen Mirror page on your laptop.")
+        } else {
+            showMessage("Screen mirror permission was not allowed")
+        }
     }
 
     val documentFolderLauncher = rememberLauncherForActivityResult(
@@ -379,6 +392,18 @@ fun AirMediaApp(
                                 },
                                 onRequestPermissions = ::requestPermissionsFlow,
                                 onOpenAppSettings = ::openAppSettings,
+                                onStartScreenMirror = {
+                                    val projectionManager = context.getSystemService(
+                                        Context.MEDIA_PROJECTION_SERVICE
+                                    ) as MediaProjectionManager
+                                    screenMirrorLauncher.launch(
+                                        projectionManager.createScreenCaptureIntent()
+                                    )
+                                },
+                                onStopScreenMirror = {
+                                    com.example.service.ScreenMirrorService.stop(context)
+                                    showMessage("Screen mirror stopped")
+                                },
                                 onRevokeClient = { clientId ->
                                     viewModel.revokeClient(clientId)
                                     showMessage("Client disconnected")

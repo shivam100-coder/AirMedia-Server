@@ -7,6 +7,7 @@ import com.example.model.MediaCategory
 import com.example.model.MediaItem
 import com.example.model.PaginationInfo
 import com.example.security.PairingManager
+import com.example.service.ScreenMirrorManager
 import com.example.security.PairingResult
 import org.json.JSONArray
 import org.json.JSONObject
@@ -224,6 +225,21 @@ class LocalMediaHttpServer(
                     return
                 }
                 handleMediaStream(id, req, out, origin, isHead)
+            }
+            path == "/api/screen/status" && (req.method == "GET" || isHead) -> {
+                if (!isAuthorized(req, allowTicket = true)) {
+                    writeUnauthorized(out, origin, isHead)
+                    return
+                }
+                val data = JSONObject().put("active", ScreenMirrorManager.active.value)
+                writeJson(out, 200, "OK", successJson(data, "Screen mirror status."), origin, isHead)
+            }
+            path == "/api/screen/stream" && req.method == "GET" -> {
+                if (!isAuthorized(req, allowTicket = true)) {
+                    writeUnauthorized(out, origin, false)
+                    return
+                }
+                handleScreenStream(out, origin)
             }
             path.startsWith("/api/") || path.startsWith("/media/") -> {
                 writeJson(out, 404, "Not Found", errorJson("NOT_FOUND", "Endpoint not found."), origin, isHead)
@@ -572,6 +588,35 @@ class LocalMediaHttpServer(
                     remaining -= read
                 }
             }
+            out.flush()
+        }
+    }
+
+    /** Live phone-screen MJPEG stream for the dashboard Screen Mirror page. */
+    private fun handleScreenStream(out: BufferedOutputStream, origin: String?) {
+        val boundary = "airmediaframe"
+        val headers = StringBuilder()
+        headers.append("HTTP/1.1 200 OK\r\n")
+        headers.append("Content-Type: multipart/x-mixed-replace; boundary=$boundary\r\n")
+        headers.append("Cache-Control: no-store, no-cache, must-revalidate\r\n")
+        headers.append("Pragma: no-cache\r\n")
+        headers.append("Connection: close\r\n")
+        headers.appendCorsHeaders(origin)
+        headers.append("\r\n")
+        out.write(headers.toString().toByteArray(Charsets.US_ASCII))
+        out.flush()
+
+        var sequence = 0L
+        while (ScreenMirrorManager.active.value) {
+            val next = ScreenMirrorManager.awaitFrame(sequence, 5000L) ?: break
+            val (frame, frameSequence) = next
+            sequence = frameSequence
+            val partHeader = "--$boundary\r\n" +
+                "Content-Type: image/jpeg\r\n" +
+                "Content-Length: ${frame.size}\r\n\r\n"
+            out.write(partHeader.toByteArray(Charsets.US_ASCII))
+            out.write(frame)
+            out.write("\r\n".toByteArray(Charsets.US_ASCII))
             out.flush()
         }
     }

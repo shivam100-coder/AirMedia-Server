@@ -15,6 +15,7 @@ object NotificationHelper {
 
     const val CHANNEL_ID = "airmedia_server_channel"
     const val NOTIFICATION_ID = 8765
+    const val SCREEN_MIRROR_NOTIFICATION_ID = 8766
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
