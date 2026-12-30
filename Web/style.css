@@ -311,6 +311,83 @@ a:hover { text-decoration: underline; }
   margin-bottom: 16px;
 }
 
+.launcher-steps {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(34, 211, 238, 0.06);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  margin-bottom: 18px;
+}
+
+.launcher-badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan-bright);
+  background: var(--cyan-deep);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  padding: 3px 9px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+}
+
+.step-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.step-list strong { color: var(--text); }
+
+.launcher-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.btn-lg { height: 46px; font-size: 14px; width: 100%; }
+.launcher-preview {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  word-break: break-all;
+}
+
+.pin-pairing-block {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.advanced-pair-details {
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: rgba(15, 22, 33, 0.6);
+  padding: 10px 14px;
+}
+.advanced-pair-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-secondary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+}
+.advanced-pair-details summary::-webkit-details-marker { display: none; }
+.advanced-pair-details summary::after { content: "▾"; color: var(--cyan); font-size: 12px; }
+.advanced-pair-details[open] summary::after { content: "▴"; }
+.advanced-pair-body { margin-top: 14px; }
+
 .connect-form { display: flex; flex-direction: column; gap: 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label { font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }

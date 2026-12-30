@@ -103,8 +103,18 @@
                   <path d="M20 6a8.5 8.5 0 010 12" stroke="#22d3ee" stroke-width="1.8" stroke-linecap="round" opacity="0.75"/>
                 </svg>
               </div>
-              <h1>Connect to AirMedia Server</h1>
-              <p>Stream videos, photos, and music directly from your Android phone over local Wi-Fi — no cables, no cloud uploads.</p>
+              <h1 id="connectTitle">Connect to AirMedia Server</h1>
+              <p id="connectSubtitle">Stream videos, photos, and music directly from your Android phone over local Wi-Fi — no cables, no cloud uploads.</p>
+            </div>
+
+            <!-- Hosted Launcher Steps (shown on HTTPS / file:// origins targeting local Wi-Fi) -->
+            <div class="launcher-steps" id="launcherSteps" hidden>
+              <div class="launcher-badge">Direct Wi-Fi Launcher</div>
+              <ol class="step-list">
+                <li>Open <strong>AirMedia Server</strong> on your Android phone and tap <strong>Start Server</strong>.</li>
+                <li>Make sure your phone and laptop are on the <strong>same Wi-Fi network</strong>.</li>
+                <li>Enter the address shown on the phone and click <strong>Open Player</strong> — it opens directly on your Wi-Fi with zero browser blocks.</li>
+              </ol>
             </div>
 
             <div class="mixed-content-alert" id="mixedContentAlert" hidden>
@@ -116,21 +126,36 @@
               <div class="field">
                 <label for="serverUrlInput">Android Server URL</label>
                 <input type="url" id="serverUrlInput" placeholder="http://192.168.1.100:8765" required />
-                <span class="hint">Shown on your phone after tapping Start Server. Never hardcoded.</span>
+                <span class="hint" id="serverUrlHint">Shown on your phone after tapping Start Server. Never hardcoded.</span>
               </div>
 
-              <div class="field">
-                <label for="pinInput">6-Digit Pairing PIN</label>
-                <input type="text" id="pinInput" inputmode="numeric" maxlength="7" placeholder="e.g. 482 910" autocomplete="one-time-code" />
-                <span class="hint">Or scan the QR code on your phone to pair automatically without typing the PIN.</span>
+              <!-- Launcher Primary Actions (shown in Hosted Launcher mode) -->
+              <div class="launcher-actions" id="launcherActions" hidden>
+                <button type="button" class="btn btn-primary btn-lg" id="btnLaunchDirect">Open Player &#8594;</button>
+                <span class="launcher-preview" id="launcherPreview"></span>
               </div>
+
+              <!-- In-Page Pairing Fields (always visible on phone origin / HTTPS tunnel, collapsible on launcher) -->
+              <div class="pin-pairing-block" id="pinPairingBlock">
+                <div class="field">
+                  <label for="pinInput">6-Digit Pairing PIN</label>
+                  <input type="text" id="pinInput" inputmode="numeric" maxlength="7" placeholder="e.g. 482 910" autocomplete="one-time-code" />
+                  <span class="hint">Or scan the QR code on your phone to pair automatically without typing the PIN.</span>
+                </div>
+
+                <div class="form-actions">
+                  <button type="button" class="btn btn-outline" id="btnTestConnection">Test Connection</button>
+                  <button type="submit" class="btn btn-primary" id="btnConnectSubmit">Pair &amp; Open Library</button>
+                </div>
+              </div>
+
+              <!-- Collapsible Advanced Toggle shown only in Launcher mode -->
+              <details class="advanced-pair-details" id="advancedPairDetails" hidden>
+                <summary>Using an HTTPS tunnel or custom browser settings? Pair inside this page</summary>
+                <div class="advanced-pair-body" id="advancedPairBody"></div>
+              </details>
 
               <div class="connect-status-box" id="connectFeedback" hidden></div>
-
-              <div class="form-actions">
-                <button type="button" class="btn btn-outline" id="btnTestConnection">Test Connection</button>
-                <button type="submit" class="btn btn-primary" id="btnConnectSubmit">Pair &amp; Open Library</button>
-              </div>
             </form>
 
             <div class="connect-notes">

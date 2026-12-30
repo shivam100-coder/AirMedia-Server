@@ -62,10 +62,20 @@
     btnOfflineRetry: document.getElementById("btnOfflineRetry"),
 
     connectView: document.getElementById("connectView"),
+    connectTitle: document.getElementById("connectTitle"),
+    connectSubtitle: document.getElementById("connectSubtitle"),
+    launcherSteps: document.getElementById("launcherSteps"),
+    launcherActions: document.getElementById("launcherActions"),
+    btnLaunchDirect: document.getElementById("btnLaunchDirect"),
+    launcherPreview: document.getElementById("launcherPreview"),
+    pinPairingBlock: document.getElementById("pinPairingBlock"),
+    advancedPairDetails: document.getElementById("advancedPairDetails"),
+    advancedPairBody: document.getElementById("advancedPairBody"),
     mixedContentAlert: document.getElementById("mixedContentAlert"),
     directPhoneLink: document.getElementById("directPhoneLink"),
     connectForm: document.getElementById("connectForm"),
     serverUrlInput: document.getElementById("serverUrlInput"),
+    serverUrlHint: document.getElementById("serverUrlHint"),
     pinInput: document.getElementById("pinInput"),
     connectFeedback: document.getElementById("connectFeedback"),
     btnTestConnection: document.getElementById("btnTestConnection"),
@@ -195,7 +205,46 @@
     }
   }
 
+  function isPrivateOrLocalHttpUrl(url) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "http:") return false;
+      const h = parsed.hostname.toLowerCase();
+      if (h === "localhost" || h === "127.0.0.1" || h.endsWith(".local")) return true;
+      const parts = h.split(".").map((p) => (/^\d+$/.test(p) ? Number(p) : -1));
+      if (parts.length !== 4 || parts.some((n) => n < 0 || n > 255)) return false;
+      return (
+        parts[0] === 10 ||
+        (parts[0] === 192 && parts[1] === 168) ||
+        (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31)
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function isExternalHostPage() {
+    return location.protocol === "https:" || location.protocol === "file:";
+  }
+
+  function needsDirectLaunch(rawUrl) {
+    if (!isExternalHostPage()) return false;
+    const trimmed = (rawUrl || "").trim();
+    if (!trimmed) return true;
+    const normalized = normalizeBaseUrl(trimmed);
+    if (!isSafeHttpUrl(normalized)) return true;
+    if (location.protocol === "file:") return true;
+    return isPrivateOrLocalHttpUrl(normalized);
+  }
+
   function detectInitialServerUrl() {
+    try {
+      const qp = new URLSearchParams(location.search).get("server");
+      if (qp) {
+        const normalizedQp = normalizeBaseUrl(qp);
+        if (isSafeHttpUrl(normalizedQp)) return normalizedQp;
+      }
+    } catch {}
     const saved = localStorage.getItem(STORAGE_KEYS.SERVER_URL);
     if (location.protocol === "http:" && !location.hostname.endsWith(".github.io") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
       return location.origin;
@@ -204,13 +253,57 @@
     return "";
   }
 
-  function updateMixedContentHint(rawUrl) {
+  function launchDirectPlayer(rawUrl, qrToken = null) {
     const normalized = normalizeBaseUrl(rawUrl);
-    const show = location.protocol === "https:" && normalized.startsWith("http://") && isSafeHttpUrl(normalized);
-    els.mixedContentAlert.hidden = !show;
-    if (show) {
-      els.directPhoneLink.href = normalized;
-      els.directPhoneLink.textContent = normalized;
+    if (!normalized || !isSafeHttpUrl(normalized)) {
+      showConnectFeedback("Enter your phone's address first, e.g. http://192.168.1.5:8765", false);
+      els.serverUrlInput.focus();
+      return;
+    }
+    localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
+    const target = qrToken
+      ? `${normalized}/#pair=${encodeURIComponent(qrToken)}`
+      : normalized;
+    location.assign(target);
+  }
+
+  function updateMixedContentHint(rawUrl) {
+    const trimmed = (rawUrl || "").trim();
+    const normalized = normalizeBaseUrl(trimmed);
+    const launcherMode = needsDirectLaunch(trimmed);
+
+    // Toggle Hosted Launcher Mode (Option 1: redirect HTTPS/file:// directly to phone LAN HTTP player)
+    els.launcherSteps.hidden = !launcherMode;
+    els.launcherActions.hidden = !launcherMode;
+    els.advancedPairDetails.hidden = !launcherMode;
+    els.mixedContentAlert.hidden = true;
+
+    if (launcherMode) {
+      els.connectTitle.textContent = "Launch AirMedia Player";
+      els.connectSubtitle.textContent = "Enter your Android phone's Wi-Fi address to open the full media player directly — zero browser blocks, full LAN speed.";
+      els.serverUrlHint.textContent = "Example: 192.168.1.5:8765 (shown on your phone after tapping Start Server).";
+      if (els.pinPairingBlock.parentElement !== els.advancedPairBody) {
+        els.advancedPairBody.appendChild(els.pinPairingBlock);
+      }
+      if (trimmed && isSafeHttpUrl(normalized)) {
+        els.btnLaunchDirect.textContent = "Open Player →";
+        els.launcherPreview.textContent = `Opens ${normalized} directly on your Wi-Fi`;
+      } else {
+        els.btnLaunchDirect.textContent = "Open Player →";
+        els.launcherPreview.textContent = "Redirects straight to your phone's built-in player";
+      }
+      if (location.protocol === "file:" && trimmed && isSafeHttpUrl(normalized)) {
+        els.directPhoneLink.href = normalized;
+        els.directPhoneLink.textContent = normalized;
+      }
+    } else {
+      els.connectTitle.textContent = "Connect to AirMedia Server";
+      els.connectSubtitle.textContent = "Stream videos, photos, and music directly from your Android phone over local Wi-Fi — no cables, no cloud uploads.";
+      els.serverUrlHint.textContent = "Shown on your phone after tapping Start Server. Never hardcoded.";
+      if (els.pinPairingBlock.parentElement !== els.connectForm) {
+        els.connectForm.insertBefore(els.pinPairingBlock, els.advancedPairDetails);
+      }
+      els.advancedPairDetails.open = false;
     }
   }
 
@@ -289,7 +382,10 @@
     try {
       res = await fetch(`${url}/api/status`, { method: "GET" });
     } catch {
-      throw new Error("Could not reach server. Confirm same Wi-Fi and check HTTPS mixed-content notice.");
+      const hint = location.protocol === "file:"
+        ? `Browser blocked local file:// request. Open ${url} directly in a new browser tab instead.`
+        : "Could not reach server. Confirm both devices are on the same Wi-Fi, turn off Brave Shields/VPN if active, and try opening the phone URL directly.";
+      throw new Error(hint);
     }
     if (!res.ok) throw new Error(`Server returned HTTP ${res.status}`);
     const payload = await res.json();
@@ -952,10 +1048,18 @@
     }
   });
 
+  els.btnLaunchDirect.addEventListener("click", () => {
+    launchDirectPlayer(els.serverUrlInput.value);
+  });
+
   els.connectForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     const url = els.serverUrlInput.value.trim();
     const pin = els.pinInput.value.trim();
+    if (needsDirectLaunch(url) && !pin) {
+      launchDirectPlayer(url);
+      return;
+    }
     if (!url || !pin) {
       showConnectFeedback("Enter both the server URL and the 6-digit pairing PIN.", false);
       return;
@@ -1207,6 +1311,11 @@
       const qrToken = decodeURIComponent(hash.slice(6));
       history.replaceState(null, "", location.pathname + location.search);
       const targetUrl = state.baseUrl || location.origin;
+      // On HTTPS / file:// launcher origins, hand off QR pairing straight to the phone's LAN player.
+      if (isExternalHostPage() && isPrivateOrLocalHttpUrl(targetUrl)) {
+        launchDirectPlayer(targetUrl, qrToken);
+        return;
+      }
       try {
         await pairWithServer(targetUrl, { token: qrToken });
         return;
