@@ -93,6 +93,7 @@
     statVideos: document.getElementById("statVideos"),
     statImages: document.getElementById("statImages"),
     statAudio: document.getElementById("statAudio"),
+    statDocs: document.getElementById("statDocs"),
     statConn: document.getElementById("statConn"),
     recentAddedGrid: document.getElementById("recentAddedGrid"),
     recentPlayedDashGrid: document.getElementById("recentPlayedDashGrid"),
@@ -148,6 +149,21 @@
     btnClosePhoto: document.getElementById("btnClosePhoto"),
     btnPrevPhoto: document.getElementById("btnPrevPhoto"),
     btnNextPhoto: document.getElementById("btnNextPhoto"),
+
+    docModal: document.getElementById("docModal"),
+    docTitle: document.getElementById("docTitle"),
+    docMeta: document.getElementById("docMeta"),
+    btnDocFav: document.getElementById("btnDocFav"),
+    btnDocOpenTab: document.getElementById("btnDocOpenTab"),
+    btnDocDownload: document.getElementById("btnDocDownload"),
+    btnCloseDoc: document.getElementById("btnCloseDoc"),
+    docPdfFrame: document.getElementById("docPdfFrame"),
+    docTextPreview: document.getElementById("docTextPreview"),
+    docFallbackCard: document.getElementById("docFallbackCard"),
+    docFallbackBadge: document.getElementById("docFallbackBadge"),
+    docFallbackName: document.getElementById("docFallbackName"),
+    docFallbackInfo: document.getElementById("docFallbackInfo"),
+    btnDocFallbackDownload: document.getElementById("btnDocFallbackDownload"),
 
     musicDock: document.getElementById("musicDock"),
     audioElement: document.getElementById("audioElement"),
@@ -482,7 +498,7 @@
 
   async function loadCurrentSection() {
     const s = state.section;
-    const isMediaTab = s === "all" || s === "video" || s === "image" || s === "audio";
+    const isMediaTab = s === "all" || s === "video" || s === "image" || s === "audio" || s === "document";
     els.dashboardContainer.hidden = s !== "dashboard";
     els.mediaContainer.hidden = (s === "dashboard" || s === "settings");
     els.settingsContainer.hidden = s !== "settings";
@@ -491,12 +507,13 @@
 
     const titles = {
       dashboard: ["Dashboard", `Streaming from ${state.baseUrl}`],
-      all: ["All Media", "Videos, photos, and music from Android MediaStore"],
+      all: ["All Media", "Videos, photos, music, and documents from your Android phone"],
       video: ["Videos", "Direct HTTP byte-range streaming with instant seeking"],
       image: ["Photos", "Lazy-loaded gallery previews and zoomable lightbox"],
       audio: ["Music", "Queue, shuffle, repeat, and album artwork playback"],
+      document: ["Documents", "Browse PDFs, Office files, text files, and archives from your phone"],
       favorites: ["Favorites", "Saved locally in this browser"],
-      recent: ["Recently Played", "Resume videos or replay recent tracks"],
+      recent: ["Recently Played", "Resume videos or replay recent files"],
       settings: ["Settings", "Manage connection URL, history, and shortcuts"]
     };
     const [t, sub] = titles[s] || titles.all;
@@ -537,8 +554,9 @@
       els.statVideos.textContent = String(statsRes.data.totalVideos);
       els.statImages.textContent = String(statsRes.data.totalImages);
       els.statAudio.textContent = String(statsRes.data.totalAudio);
+      els.statDocs.textContent = String(statsRes.data.totalDocuments || 0);
       renderMediaGrid(els.recentAddedGrid, addedRes.data, "No media found on your phone yet.");
-      renderMediaGrid(els.recentPlayedDashGrid, state.recent.slice(0, 4), "Play any video, photo, or song to see it here.", true);
+      renderMediaGrid(els.recentPlayedDashGrid, state.recent.slice(0, 4), "Play any video, photo, song, or document to see it here.", true);
     } catch (err) {
       toast(err.message, "err");
     }
@@ -658,21 +676,34 @@
       thumbWrap.className = "card-thumb-wrap";
 
       const fallback = document.createElement("div");
-      fallback.className = "thumb-placeholder";
-      fallback.textContent = item.category === "video" ? "▶" : item.category === "audio" ? "♪" : "▢";
+      if (item.category === "document") {
+        const ext = (item.extension || item.name.split(".").pop() || "DOC").slice(0, 6).toUpperCase();
+        fallback.className = `doc-ext-badge ${docBadgeClass(ext)}`;
+        fallback.textContent = ext;
+      } else {
+        fallback.className = "thumb-placeholder";
+        fallback.textContent = item.category === "video" ? "▶" : item.category === "audio" ? "♪" : "▢";
+      }
       thumbWrap.appendChild(fallback);
 
-      const img = document.createElement("img");
-      img.loading = "lazy";
-      img.alt = item.name;
-      img.src = buildMediaUrl(item.thumbnailUrl);
-      img.onload = () => { fallback.style.display = "none"; };
-      img.onerror = () => { img.remove(); };
-      thumbWrap.appendChild(img);
+      const isPdf = item.category === "document" && (
+        (item.mimeType || "").toLowerCase() === "application/pdf" ||
+        (item.extension || "").toLowerCase() === "pdf" ||
+        (item.name || "").toLowerCase().endsWith(".pdf")
+      );
+      if (item.category !== "document" || isPdf) {
+        const img = document.createElement("img");
+        img.loading = "lazy";
+        img.alt = item.name;
+        img.src = buildMediaUrl(item.thumbnailUrl);
+        img.onload = () => { fallback.style.display = "none"; };
+        img.onerror = () => { img.remove(); };
+        thumbWrap.appendChild(img);
+      }
 
       const typeChip = document.createElement("span");
       typeChip.className = "card-type-chip";
-      typeChip.textContent = item.category;
+      typeChip.textContent = item.category === "document" ? "doc" : item.category;
       thumbWrap.appendChild(typeChip);
 
       const topActions = document.createElement("div");
@@ -761,7 +792,82 @@
       state.audioQueue = siblingList.filter((it) => it.category === "audio");
       state.audioIndex = state.audioQueue.findIndex((it) => it.id === item.id);
       playAudioItem(item);
+    } else if (item.category === "document") {
+      openDocumentModal(item);
     }
+  }
+
+  let activeDocItem = null;
+
+  function docBadgeClass(extUpper) {
+    const e = (extUpper || "").toLowerCase();
+    if (e === "pdf") return "pdf";
+    if (["doc", "docx", "rtf", "odt"].includes(e)) return "office";
+    if (["xls", "xlsx", "csv", "ods"].includes(e)) return "sheet";
+    if (["ppt", "pptx", "odp"].includes(e)) return "slide";
+    if (["zip", "rar", "7z", "tar", "gz"].includes(e)) return "archive";
+    return "";
+  }
+
+  async function openDocumentModal(item) {
+    activeDocItem = item;
+    const ext = (item.extension || (item.name.includes(".") ? item.name.split(".").pop() : "") || "FILE").toLowerCase();
+    const extUpper = ext.slice(0, 6).toUpperCase();
+    const isPdf = (item.mimeType || "").toLowerCase() === "application/pdf" || ext === "pdf";
+    const isText = ["txt", "md", "csv", "json", "log"].includes(ext) ||
+      (item.mimeType || "").toLowerCase().startsWith("text/plain");
+
+    const inlineUrl = buildMediaUrl(item.streamUrl);
+    const downloadUrl = buildMediaUrl(`${item.streamUrl}?download=1`);
+
+    els.docTitle.textContent = item.name;
+    els.docMeta.textContent = `${extUpper} • ${formatBytes(item.size)} • ${item.mimeType}`;
+    els.btnDocFav.textContent = isFavorite(item.id) ? "♥" : "♡";
+    els.btnDocFav.classList.toggle("active", isFavorite(item.id));
+    els.btnDocOpenTab.href = inlineUrl;
+    els.btnDocDownload.href = downloadUrl;
+    els.btnDocDownload.setAttribute("download", item.name);
+    els.btnDocFallbackDownload.href = downloadUrl;
+    els.btnDocFallbackDownload.setAttribute("download", item.name);
+
+    els.docPdfFrame.hidden = true;
+    els.docPdfFrame.src = "about:blank";
+    els.docTextPreview.hidden = true;
+    els.docTextPreview.textContent = "";
+    els.docFallbackCard.hidden = true;
+    els.docModal.hidden = false;
+
+    if (isPdf) {
+      els.docPdfFrame.hidden = false;
+      els.docPdfFrame.src = inlineUrl;
+    } else if (isText) {
+      els.docTextPreview.hidden = false;
+      els.docTextPreview.textContent = "Loading preview…";
+      try {
+        const res = await fetch(inlineUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        const maxLen = 256 * 1024;
+        els.docTextPreview.textContent = text.length > maxLen
+          ? `${text.slice(0, maxLen)}\n\n— Preview truncated at 256 KB. Click Download for the full file. —`
+          : text;
+      } catch (err) {
+        els.docTextPreview.textContent = `Could not load text preview (${err.message}). Click Download instead.`;
+      }
+    } else {
+      els.docFallbackBadge.className = `doc-ext-badge lg ${docBadgeClass(extUpper)}`;
+      els.docFallbackBadge.textContent = extUpper;
+      els.docFallbackName.textContent = item.name;
+      els.docFallbackInfo.textContent = `${extUpper} files (${formatBytes(item.size)}) cannot be previewed directly inside the browser. Click below to download and open it on your laptop.`;
+      els.docFallbackCard.hidden = false;
+    }
+  }
+
+  function closeDocumentModal() {
+    els.docModal.hidden = true;
+    els.docPdfFrame.src = "about:blank";
+    els.docTextPreview.textContent = "";
+    activeDocItem = null;
   }
 
   // Video Player
@@ -1260,10 +1366,24 @@
   els.btnClearQueue.addEventListener("click", () => { state.audioQueue = []; stopAudio(); toast("Queue cleared"); });
   els.btnCloseMusic.addEventListener("click", stopAudio);
 
+  // Document Modal Controls
+  els.btnCloseDoc.addEventListener("click", closeDocumentModal);
+  els.btnDocFav.addEventListener("click", () => {
+    if (!activeDocItem) return;
+    const active = toggleFavorite(activeDocItem);
+    els.btnDocFav.textContent = active ? "♥" : "♡";
+    els.btnDocFav.classList.toggle("active", active);
+  });
+
   // Global Keyboard Shortcuts
   document.addEventListener("keydown", (e) => {
     const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
     if (tag === "input" || tag === "textarea" || tag === "select") return;
+
+    if (!els.docModal.hidden) {
+      if (e.key === "Escape") closeDocumentModal();
+      return;
+    }
 
     if (!els.videoModal.hidden) {
       if (e.key === "Escape") closeVideoModal();

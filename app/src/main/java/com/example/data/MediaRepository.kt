@@ -8,10 +8,13 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.LruCache
 import android.util.Size
@@ -23,15 +26,34 @@ import com.example.model.MediaStats
 import com.example.model.PaginationInfo
 import com.example.model.PermissionState
 import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 data class OpenMediaStream(
     val pfd: ParcelFileDescriptor,
     val length: Long,
     val mimeType: String,
-    val displayName: String
+    val displayName: String,
+    val isDocument: Boolean = false
 )
 
-class MediaRepository(private val context: Context) {
+private data class DocumentEntry(
+    val id: Long,
+    val uri: Uri,
+    val item: MediaItem
+)
+
+class MediaRepository(
+    private val context: Context,
+    private val documentFoldersProvider: () -> Set<String> = { emptySet() }
+) {
+    companion object {
+        // High offset keeps synthetic document IDs distinct from MediaStore IDs
+        // while staying strictly inside JavaScript's safe integer range (2^53 - 1).
+        private const val DOCUMENT_ID_BASE = 1_000_000_000_000_000L
+        private const val MAX_DOCUMENT_DEPTH = 4
+        private const val MAX_DOCUMENTS = 2000
+    }
 
     private val resolver: ContentResolver = context.contentResolver
 
@@ -43,6 +65,9 @@ class MediaRepository(private val context: Context) {
     // Track known item categories for fast single-item lookup
     @Volatile
     private var lastCategoryMap: Map<Long, MediaCategory> = emptyMap()
+
+    // Maps synthetic document ID -> SAF document URI + metadata (never exposed to browser)
+    private val documentEntries = ConcurrentHashMap<Long, DocumentEntry>()
 
     fun checkMediaPermissionState(): PermissionState {
         return when {
@@ -108,11 +133,13 @@ class MediaRepository(private val context: Context) {
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 
     fun getMediaStats(): MediaStats {
-        if (!hasAnyMediaAccess()) return MediaStats()
+        val hasMedia = hasAnyMediaAccess()
+        val docs = scanDocuments()
         return MediaStats(
-            videoCount = countCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI),
-            imageCount = countCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI),
-            audioCount = countCollection(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI),
+            videoCount = if (hasMedia) countCollection(MediaStore.Video.Media.EXTERNAL_CONTENT_URI) else 0,
+            imageCount = if (hasMedia) countCollection(MediaStore.Images.Media.EXTERNAL_CONTENT_URI) else 0,
+            audioCount = if (hasMedia) countCollection(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI) else 0,
+            documentCount = docs.size,
             lastRefreshedMs = System.currentTimeMillis()
         )
     }
@@ -128,7 +155,9 @@ class MediaRepository(private val context: Context) {
         val safePage = page.coerceAtLeast(1)
         val safeLimit = limit.coerceIn(1, 200)
 
-        if (!hasAnyMediaAccess()) {
+        val hasMedia = hasAnyMediaAccess()
+        val hasDocs = documentFoldersProvider().isNotEmpty()
+        if (!hasMedia && !hasDocs) {
             return MediaPage(
                 items = emptyList(),
                 pagination = PaginationInfo(safePage, safeLimit, 0, 0, false, false)
@@ -139,13 +168,17 @@ class MediaRepository(private val context: Context) {
         val categoriesToQuery = if (typeFilter != null) {
             listOf(typeFilter)
         } else {
-            listOf(MediaCategory.VIDEO, MediaCategory.IMAGE, MediaCategory.AUDIO)
+            listOf(MediaCategory.VIDEO, MediaCategory.IMAGE, MediaCategory.AUDIO, MediaCategory.DOCUMENT)
         }
 
         val queryLower = searchQuery?.trim()?.lowercase().orEmpty()
 
         for (category in categoriesToQuery) {
-            val items = queryCategory(category)
+            val items = when {
+                category == MediaCategory.DOCUMENT -> scanDocuments()
+                hasMedia -> queryCategory(category)
+                else -> emptyList()
+            }
             collected.addAll(items)
         }
 
@@ -165,6 +198,7 @@ class MediaRepository(private val context: Context) {
                     (item.artist?.lowercase()?.contains(queryLower) == true) ||
                     (item.album?.lowercase()?.contains(queryLower) == true) ||
                     item.mimeType.lowercase().contains(queryLower) ||
+                    (item.extension?.lowercase()?.contains(queryLower) == true) ||
                     item.category.apiValue.contains(queryLower)
             }
         }
@@ -198,14 +232,22 @@ class MediaRepository(private val context: Context) {
     }
 
     fun getMediaItemById(id: Long): MediaItem? {
-        if (id <= 0L || !hasAnyMediaAccess()) return null
+        if (id <= 0L) return null
+
+        if (id >= DOCUMENT_ID_BASE) {
+            documentEntries[id]?.let { return it.item }
+            scanDocuments()
+            return documentEntries[id]?.item
+        }
+
+        if (!hasAnyMediaAccess()) return null
 
         val cachedCategory = lastCategoryMap[id]
-        if (cachedCategory != null) {
+        if (cachedCategory != null && cachedCategory != MediaCategory.DOCUMENT) {
             querySingleById(id, cachedCategory)?.let { return it }
         }
 
-        for (category in MediaCategory.entries) {
+        for (category in listOf(MediaCategory.VIDEO, MediaCategory.IMAGE, MediaCategory.AUDIO)) {
             if (category == cachedCategory) continue
             querySingleById(id, category)?.let {
                 lastCategoryMap = lastCategoryMap + (id to category)
@@ -216,6 +258,26 @@ class MediaRepository(private val context: Context) {
     }
 
     fun openMediaStream(id: Long): OpenMediaStream? {
+        if (id >= DOCUMENT_ID_BASE) {
+            val entry = documentEntries[id] ?: run {
+                scanDocuments()
+                documentEntries[id]
+            } ?: return null
+            return try {
+                val pfd = resolver.openFileDescriptor(entry.uri, "r") ?: return null
+                val actualSize = pfd.statSize.takeIf { it >= 0L } ?: entry.item.sizeBytes
+                OpenMediaStream(
+                    pfd = pfd,
+                    length = actualSize.coerceAtLeast(0L),
+                    mimeType = safeServedMimeType(entry.item.mimeType, entry.item.extension),
+                    displayName = entry.item.displayName,
+                    isDocument = true
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
+
         val item = getMediaItemById(id) ?: return null
         val uri = contentUriFor(item.id, item.category)
         return try {
@@ -229,7 +291,8 @@ class MediaRepository(private val context: Context) {
                 pfd = pfd,
                 length = actualSize,
                 mimeType = item.mimeType.ifBlank { fallbackMimeType(item.category) },
-                displayName = item.displayName
+                displayName = item.displayName,
+                isDocument = false
             )
         } catch (_: Exception) {
             null
@@ -237,9 +300,20 @@ class MediaRepository(private val context: Context) {
     }
 
     fun getThumbnailBytes(id: Long): ByteArray? {
-        if (id <= 0L || !hasAnyMediaAccess()) return null
+        if (id <= 0L) return null
         thumbnailCache.get(id)?.let { return it }
 
+        if (id >= DOCUMENT_ID_BASE) {
+            val entry = documentEntries[id] ?: run {
+                scanDocuments()
+                documentEntries[id]
+            } ?: return null
+            if (!isPdfItem(entry.item)) return null
+            val pdfThumb = renderPdfThumbnail(entry.uri) ?: return null
+            return compressBitmapToCache(id, pdfThumb)
+        }
+
+        if (!hasAnyMediaAccess()) return null
         val item = getMediaItemById(id) ?: return null
         val uri = contentUriFor(item.id, item.category)
 
@@ -254,6 +328,10 @@ class MediaRepository(private val context: Context) {
         }
 
         bitmap ?: return null
+        return compressBitmapToCache(id, bitmap)
+    }
+
+    private fun compressBitmapToCache(id: Long, bitmap: Bitmap): ByteArray? {
         return try {
             val out = ByteArrayOutputStream()
             bitmap.compress(Bitmap.CompressFormat.JPEG, 78, out)
@@ -263,6 +341,28 @@ class MediaRepository(private val context: Context) {
                 thumbnailCache.put(id, bytes)
             }
             bytes
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun renderPdfThumbnail(uri: Uri): Bitmap? {
+        return try {
+            resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    if (renderer.pageCount <= 0) return null
+                    renderer.openPage(0).use { page ->
+                        val maxWidth = 420
+                        val scale = (maxWidth.toFloat() / page.width.coerceAtLeast(1)).coerceIn(0.2f, 2.0f)
+                        val w = (page.width * scale).toInt().coerceIn(64, 600)
+                        val h = (page.height * scale).toInt().coerceIn(64, 800)
+                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                        bmp.eraseColor(Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        bmp
+                    }
+                }
+            }
         } catch (_: Exception) {
             null
         }
@@ -300,6 +400,7 @@ class MediaRepository(private val context: Context) {
                         BitmapFactory.decodeStream(stream, null, options)
                     }
                 }
+                MediaCategory.DOCUMENT -> null
             }
         } catch (_: Exception) {
             null
@@ -317,6 +418,7 @@ class MediaRepository(private val context: Context) {
                     resolver, item.id, MediaStore.Video.Thumbnails.MINI_KIND, null
                 )
                 MediaCategory.AUDIO -> loadFallbackThumbnail(item, uri)
+                MediaCategory.DOCUMENT -> null
             }
         } catch (_: Exception) {
             loadFallbackThumbnail(item, uri)
@@ -432,10 +534,169 @@ class MediaRepository(private val context: Context) {
         )
     }
 
+    private fun scanDocuments(): List<MediaItem> {
+        val folders = documentFoldersProvider()
+        if (folders.isEmpty()) {
+            documentEntries.clear()
+            return emptyList()
+        }
+
+        val collected = mutableListOf<DocumentEntry>()
+        for (folderStr in folders) {
+            if (collected.size >= MAX_DOCUMENTS) break
+            val treeUri = try {
+                Uri.parse(folderStr)
+            } catch (_: Exception) {
+                continue
+            }
+            val rootDocId = try {
+                DocumentsContract.getTreeDocumentId(treeUri)
+            } catch (_: Exception) {
+                continue
+            }
+            walkDocumentTree(treeUri, rootDocId, depth = 0, out = collected)
+        }
+
+        documentEntries.clear()
+        collected.forEach { documentEntries[it.id] = it }
+        return collected.map { it.item }
+    }
+
+    private fun walkDocumentTree(
+        treeUri: Uri,
+        parentDocId: String,
+        depth: Int,
+        out: MutableList<DocumentEntry>
+    ) {
+        if (depth > MAX_DOCUMENT_DEPTH || out.size >= MAX_DOCUMENTS) return
+
+        val childrenUri = try {
+            DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        } catch (_: Exception) {
+            return
+        }
+
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE,
+            DocumentsContract.Document.COLUMN_SIZE,
+            DocumentsContract.Document.COLUMN_LAST_MODIFIED
+        )
+
+        try {
+            resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val sizeIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val modIdx = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+
+                while (cursor.moveToNext() && out.size < MAX_DOCUMENTS) {
+                    if (idIdx == -1) continue
+                    val docId = cursor.getString(idIdx) ?: continue
+                    val displayName = if (nameIdx != -1) cursor.getString(nameIdx) else null
+                    val name = displayName?.takeIf { it.isNotBlank() } ?: continue
+                    if (name.startsWith(".")) continue
+
+                    val rawMime = if (mimeIdx != -1) cursor.getString(mimeIdx).orEmpty() else ""
+                    if (rawMime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        walkDocumentTree(treeUri, docId, depth + 1, out)
+                        continue
+                    }
+
+                    // Skip pure photo/video/audio files so they remain organized in media tabs
+                    val lowerMime = rawMime.lowercase()
+                    if (lowerMime.startsWith("image/") ||
+                        lowerMime.startsWith("video/") ||
+                        lowerMime.startsWith("audio/")
+                    ) {
+                        continue
+                    }
+
+                    val ext = name.substringAfterLast('.', "").lowercase().takeIf { it.isNotEmpty() && it.length <= 10 }
+                    val resolvedMime = rawMime.takeIf { it.isNotBlank() && it != "application/octet-stream" }
+                        ?: guessDocumentMimeType(ext)
+                    val size = if (sizeIdx != -1 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx).coerceAtLeast(0L) else 0L
+                    val modifiedSec = if (modIdx != -1 && !cursor.isNull(modIdx)) {
+                        (cursor.getLong(modIdx) / 1000L).coerceAtLeast(0L)
+                    } else 0L
+
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                    val syntheticId = computeDocumentId(docUri.toString())
+                    val item = MediaItem(
+                        id = syntheticId,
+                        displayName = name,
+                        mimeType = resolvedMime,
+                        sizeBytes = size,
+                        category = MediaCategory.DOCUMENT,
+                        dateAddedSec = modifiedSec,
+                        extension = ext
+                    )
+                    out.add(DocumentEntry(syntheticId, docUri, item))
+                }
+            }
+        } catch (_: SecurityException) {
+            return
+        } catch (_: Exception) {
+            return
+        }
+    }
+
+    private fun computeDocumentId(uriKey: String): Long {
+        val digest = MessageDigest.getInstance("SHA-256").digest(uriKey.toByteArray(Charsets.UTF_8))
+        var value = 0L
+        for (i in 0 until 6) {
+            value = (value shl 8) or (digest[i].toLong() and 0xFFL)
+        }
+        return DOCUMENT_ID_BASE + (value and 0x0000_FFFF_FFFF_FFFFL)
+    }
+
+    private fun isPdfItem(item: MediaItem): Boolean =
+        item.mimeType.equals("application/pdf", ignoreCase = true) ||
+            item.extension.equals("pdf", ignoreCase = true)
+
+    private fun safeServedMimeType(rawMime: String, ext: String?): String {
+        val lowerExt = ext?.lowercase().orEmpty()
+        val lowerMime = rawMime.lowercase()
+        // Prevent stored HTML/SVG/JS/XML documents from executing scripts on the server origin
+        if (lowerExt in setOf("html", "htm", "xhtml", "svg", "js", "mjs", "xml") ||
+            lowerMime.contains("html") || lowerMime.contains("svg") || lowerMime.contains("javascript")
+        ) {
+            return "application/octet-stream"
+        }
+        if (lowerExt == "pdf" || lowerMime == "application/pdf") return "application/pdf"
+        if (lowerExt in setOf("txt", "md", "csv", "log", "json") || lowerMime.startsWith("text/plain")) {
+            return "text/plain; charset=utf-8"
+        }
+        return rawMime.ifBlank { guessDocumentMimeType(ext) }
+    }
+
+    private fun guessDocumentMimeType(ext: String?): String = when (ext?.lowercase()) {
+        "pdf" -> "application/pdf"
+        "doc" -> "application/msword"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "xls" -> "application/vnd.ms-excel"
+        "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "ppt" -> "application/vnd.ms-powerpoint"
+        "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+        "txt", "log", "md" -> "text/plain; charset=utf-8"
+        "csv" -> "text/csv; charset=utf-8"
+        "json" -> "application/json"
+        "epub" -> "application/epub+zip"
+        "rtf" -> "application/rtf"
+        "zip" -> "application/zip"
+        "rar" -> "application/x-rar-compressed"
+        "7z" -> "application/x-7z-compressed"
+        "apk" -> "application/vnd.android.package-archive"
+        else -> "application/octet-stream"
+    }
+
     private fun collectionUriFor(category: MediaCategory): Uri = when (category) {
         MediaCategory.VIDEO -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         MediaCategory.IMAGE -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         MediaCategory.AUDIO -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+        MediaCategory.DOCUMENT -> MediaStore.Files.getContentUri("external")
     }
 
     private fun contentUriFor(id: Long, category: MediaCategory): Uri =
@@ -471,11 +732,19 @@ class MediaRepository(private val context: Context) {
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM
         )
+        MediaCategory.DOCUMENT -> arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_ADDED
+        )
     }
 
     private fun fallbackMimeType(category: MediaCategory): String = when (category) {
         MediaCategory.VIDEO -> "video/mp4"
         MediaCategory.IMAGE -> "image/jpeg"
         MediaCategory.AUDIO -> "audio/mpeg"
+        MediaCategory.DOCUMENT -> "application/octet-stream"
     }
 }

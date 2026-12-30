@@ -1,0 +1,2732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="theme-color" content="#080c12" />
+  <title>AirMedia Server — Wireless Media Player</title>
+  <style>
+:root {
+  --bg: #080c12;
+  --surface: #0f1621;
+  --surface-high: #151f2e;
+  --surface-highest: #1c293b;
+  --border: #223247;
+  --border-subtle: #172231;
+  --cyan: #22d3ee;
+  --cyan-bright: #67e8f9;
+  --cyan-deep: #0e3440;
+  --emerald: #10b981;
+  --amber: #f59e0b;
+  --coral: #f43f5e;
+  --text: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --sidebar-w: 240px;
+  --topbar-h: 66px;
+  --dock-h: 82px;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select { font-family: inherit; color: inherit; }
+a { color: var(--cyan-bright); text-decoration: none; }
+a:hover { text-decoration: underline; }
+[hidden] { display: none !important; }
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 7, 12, 0.7);
+  z-index: 35;
+}
+
+.app-shell { display: flex; min-height: 100vh; }
+
+.sidebar {
+  width: var(--sidebar-w);
+  background: var(--surface);
+  border-right: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 40;
+  flex-shrink: 0;
+}
+
+.brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 22px; }
+
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface-high);
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.brand-mark.lg {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: var(--cyan-deep);
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
+.brand-name { font-weight: 700; font-size: 17px; letter-spacing: -0.02em; }
+.brand-sub { font-family: var(--font-mono); font-size: 10px; color: var(--cyan); letter-spacing: 0.08em; }
+
+.nav-list { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.nav-item:hover { background: var(--surface-high); color: var(--text); }
+.nav-item.active {
+  background: var(--cyan-deep);
+  color: var(--cyan-bright);
+  border-color: rgba(34, 211, 238, 0.35);
+}
+.nav-icon { width: 18px; text-align: center; font-size: 14px; opacity: 0.9; }
+.nav-divider { height: 1px; background: var(--border-subtle); margin: 10px 8px; }
+
+.sidebar-footer {
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.conn-pill, .badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  background: var(--surface-high);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+
+.status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); flex-shrink: 0; }
+.status-dot.connected { background: var(--emerald); box-shadow: 0 0 8px rgba(16, 185, 129, 0.7); }
+.status-dot.connecting { background: var(--amber); }
+.status-dot.error { background: var(--coral); }
+
+.main-area {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 108px;
+}
+
+.topbar {
+  height: var(--topbar-h);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 24px;
+  background: rgba(8, 12, 18, 0.88);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.mobile-menu-btn { display: none; }
+.search-wrap { flex: 1; max-width: 520px; position: relative; }
+
+.search-icon {
+  position: absolute;
+  left: 13px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 13px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.search-wrap input {
+  width: 100%;
+  height: 40px;
+  padding: 0 14px 0 38px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.16s ease;
+}
+.search-wrap input:focus { border-color: var(--cyan); }
+
+.topbar-actions { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+
+.offline-banner {
+  margin: 12px 24px 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgba(244, 63, 94, 0.12);
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  color: var(--coral);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.content {
+  padding: 24px;
+  max-width: 1360px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.btn {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: transform 0.12s ease, background 0.16s ease, border-color 0.16s ease;
+}
+.btn:active { transform: scale(0.98); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-sm { height: 34px; padding: 0 12px; font-size: 12px; }
+.btn-primary { background: var(--cyan); color: #042029; }
+.btn-primary:hover { background: var(--cyan-bright); }
+.btn-outline { background: var(--surface); border-color: var(--border); color: var(--text); }
+.btn-outline:hover { background: var(--surface-high); border-color: var(--cyan); }
+.btn-ghost { background: transparent; color: var(--text-secondary); }
+.btn-ghost:hover { background: var(--surface-high); color: var(--text); }
+.btn-danger { background: rgba(244, 63, 94, 0.14); border-color: rgba(244, 63, 94, 0.45); color: var(--coral); }
+.btn-danger:hover { background: rgba(244, 63, 94, 0.24); }
+
+.icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-high);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 16px;
+  text-decoration: none;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+.icon-btn:hover { border-color: var(--cyan); color: var(--cyan-bright); text-decoration: none; }
+.icon-btn.sm { width: 32px; height: 32px; font-size: 14px; border-radius: 8px; }
+.icon-btn.active { color: var(--cyan-bright); border-color: var(--cyan); background: var(--cyan-deep); }
+
+.link-btn { border: none; background: none; color: var(--cyan-bright); font-size: 13px; font-weight: 600; cursor: pointer; }
+
+/* Filter Pills */
+.filter-pills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.pill-btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pill-btn:hover { border-color: var(--cyan); color: var(--text); }
+.pill-btn.active { background: var(--cyan-deep); color: var(--cyan-bright); border-color: var(--cyan); }
+
+/* Connect Screen */
+.connect-view {
+  display: grid;
+  place-items: center;
+  min-height: calc(100vh - var(--topbar-h) - 120px);
+  padding: 20px 0;
+}
+
+.connect-card {
+  width: 100%;
+  max-width: 520px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  padding: 32px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.connect-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; margin-bottom: 22px; }
+.connect-hero h1 { margin: 4px 0 0; font-size: 24px; letter-spacing: -0.02em; }
+.connect-hero p { margin: 0; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+
+.mixed-content-alert {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
+.launcher-steps {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(34, 211, 238, 0.06);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  margin-bottom: 18px;
+}
+
+.launcher-badge {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cyan-bright);
+  background: var(--cyan-deep);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  padding: 3px 9px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+}
+
+.step-list {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+.step-list strong { color: var(--text); }
+
+.launcher-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.btn-lg { height: 46px; font-size: 14px; width: 100%; }
+.launcher-preview {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+  word-break: break-all;
+}
+
+.pin-pairing-block {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.advanced-pair-details {
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: rgba(15, 22, 33, 0.6);
+  padding: 10px 14px;
+}
+.advanced-pair-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--text-secondary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+}
+.advanced-pair-details summary::-webkit-details-marker { display: none; }
+.advanced-pair-details summary::after { content: "▾"; color: var(--cyan); font-size: 12px; }
+.advanced-pair-details[open] summary::after { content: "▴"; }
+.advanced-pair-body { margin-top: 14px; }
+
+.connect-form { display: flex; flex-direction: column; gap: 16px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: 12px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.05em; }
+
+.field input, select {
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  padding: 0 13px;
+  font-size: 14px;
+  font-family: var(--font-mono);
+  outline: none;
+}
+.field input:focus, select:focus { border-color: var(--cyan); }
+.hint { font-size: 12px; color: var(--text-muted); line-height: 1.45; }
+
+.form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.form-actions .btn { flex: 1; min-width: 140px; }
+
+.connect-status-box { padding: 11px 14px; border-radius: 10px; font-size: 13px; border: 1px solid var(--border); background: var(--surface-high); }
+.connect-status-box.ok { border-color: rgba(16, 185, 129, 0.5); color: var(--emerald); background: rgba(16, 185, 129, 0.1); }
+.connect-status-box.err { border-color: rgba(244, 63, 94, 0.5); color: var(--coral); background: rgba(244, 63, 94, 0.1); }
+
+.connect-notes {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+/* Workspace */
+.view-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.view-header h2 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+.view-subtitle { margin: 4px 0 0; font-size: 13px; color: var(--text-secondary); }
+.controls-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.controls-bar select { height: 34px; font-family: var(--font-sans); font-size: 12px; }
+
+/* Stats */
+.stats-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 26px; }
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 18px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+.stat-card:hover { border-color: var(--cyan); transform: translateY(-1px); }
+.stat-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 8px; }
+.stat-value { font-family: var(--font-mono); font-size: 28px; font-weight: 700; color: var(--cyan-bright); }
+.stat-value-sm { font-size: 18px; color: var(--emerald); }
+
+.panel-header { display: flex; justify-content: space-between; align-items: center; margin: 22px 0 12px; }
+.panel-header h3, .panel-header h4 { margin: 0; font-size: 16px; }
+.queue-header { margin: 0 0 10px; }
+
+/* Media Grid */
+.media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 16px; }
+
+.media-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+.media-card:hover { border-color: var(--cyan); transform: translateY(-2px); }
+
+.card-thumb-wrap {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: var(--surface-high);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.card-thumb-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; position: absolute; inset: 0; }
+.thumb-placeholder { font-size: 28px; color: var(--cyan); opacity: 0.7; }
+
+.card-badge, .card-resume-pill {
+  position: absolute;
+  bottom: 8px;
+  background: rgba(8, 12, 18, 0.86);
+  border: 1px solid var(--border);
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+.card-badge { right: 8px; color: var(--text); }
+.card-resume-pill { left: 8px; color: var(--cyan-bright); border-color: rgba(34, 211, 238, 0.4); }
+
+.card-type-chip {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  background: rgba(8, 12, 18, 0.82);
+  color: var(--cyan-bright);
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.card-actions-top { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; }
+
+.card-fav-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(8, 12, 18, 0.74);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+}
+.card-fav-btn.active { color: var(--coral); border-color: rgba(244, 63, 94, 0.5); }
+
+.card-body { padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+.card-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-meta { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Skeletons & Empty States */
+.skeleton {
+  height: 196px;
+  border-radius: 16px;
+  background: linear-gradient(90deg, var(--surface) 25%, var(--surface-high) 50%, var(--surface) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite linear;
+  border: 1px solid var(--border-subtle);
+}
+@keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+.empty-state {
+  grid-column: 1 / -1;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: 16px;
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.pagination-bar { margin-top: 22px; display: flex; justify-content: center; align-items: center; gap: 14px; font-family: var(--font-mono); font-size: 12px; color: var(--text-secondary); }
+
+/* Settings */
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.settings-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.settings-card h3 { margin: 0; font-size: 16px; }
+.shortcut-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+
+kbd {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--surface-high);
+  border: 1px solid var(--border);
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--cyan-bright);
+  margin-right: 6px;
+}
+
+/* Modals */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(4, 7, 12, 0.92);
+  backdrop-filter: blur(8px);
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.video-modal-card, .photo-modal-card {
+  width: min(1140px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: 92vh;
+}
+
+.modal-header { padding: 14px 18px; border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.modal-title-wrap { min-width: 0; }
+.modal-header h3 { margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meta-line { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.modal-header-actions { display: flex; gap: 6px; align-items: center; flex-shrink: 0; }
+.counter-label { font-family: var(--font-mono); font-size: 11px; color: var(--text-secondary); padding: 0 4px; }
+
+.video-stage { background: #000; position: relative; display: grid; place-items: center; max-height: 68vh; }
+.video-stage video { width: 100%; max-height: 68vh; background: #000; }
+
+.media-spinner {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid rgba(34, 211, 238, 0.25);
+  border-top-color: var(--cyan);
+  animation: spin 0.8s linear infinite;
+  pointer-events: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.video-error-banner {
+  position: absolute;
+  inset: 16px;
+  margin: auto;
+  max-width: 460px;
+  height: fit-content;
+  background: rgba(15, 22, 33, 0.96);
+  border: 1px solid var(--coral);
+  color: var(--coral);
+  padding: 16px;
+  border-radius: 14px;
+  text-align: center;
+  font-size: 13px;
+}
+
+.video-controls-bar { padding: 12px 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.btn-group { display: flex; gap: 8px; align-items: center; }
+.inline-label { font-size: 12px; color: var(--text-secondary); }
+#videoSpeedSelect { height: 34px; font-size: 12px; }
+
+/* Photo Viewer */
+.photo-stage { position: relative; background: #05080c; display: flex; align-items: center; justify-content: center; height: 74vh; overflow: hidden; user-select: none; }
+.photo-frame { width: 100%; height: 100%; overflow: hidden; display: grid; place-items: center; cursor: grab; }
+.photo-frame.dragging { cursor: grabbing; }
+.photo-frame img { max-width: 100%; max-height: 100%; object-fit: contain; transition: transform 0.12s ease; transform-origin: center center; will-change: transform; }
+
+.photo-loading { position: absolute; font-family: var(--font-mono); font-size: 12px; color: var(--cyan-bright); background: rgba(8, 12, 18, 0.8); padding: 8px 14px; border-radius: 999px; }
+
+.stage-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 64px;
+  border: 1px solid var(--border);
+  background: rgba(8, 12, 18, 0.72);
+  color: var(--text);
+  font-size: 28px;
+  border-radius: 12px;
+  cursor: pointer;
+  z-index: 5;
+}
+.stage-nav.left { left: 14px; }
+.stage-nav.right { right: 14px; }
+.stage-nav:hover { border-color: var(--cyan); color: var(--cyan-bright); }
+.stage-nav:disabled { opacity: 0.3; cursor: not-allowed; }
+
+/* Document Viewer & Badges */
+.stats-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+
+.doc-ext-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid var(--border);
+  background: var(--cyan-deep);
+  color: var(--cyan-bright);
+}
+.doc-ext-badge.lg { padding: 14px 24px; font-size: 20px; border-radius: 16px; }
+.doc-ext-badge.pdf { background: rgba(244, 63, 94, 0.16); color: #fda4af; border-color: rgba(244, 63, 94, 0.45); }
+.doc-ext-badge.office { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.45); }
+.doc-ext-badge.sheet { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.45); }
+.doc-ext-badge.slide { background: rgba(245, 158, 11, 0.16); color: #fcd34d; border-color: rgba(245, 158, 11, 0.45); }
+.doc-ext-badge.archive { background: rgba(167, 139, 250, 0.16); color: #c4b5fd; border-color: rgba(167, 139, 250, 0.45); }
+
+.doc-modal-card {
+  width: min(1140px, 100%);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 88vh;
+  max-height: 92vh;
+}
+
+.doc-stage {
+  flex: 1;
+  min-height: 0;
+  background: #060a10;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.doc-stage iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #fff;
+}
+
+.doc-text-preview {
+  margin: 0;
+  padding: 20px;
+  height: 100%;
+  overflow: auto;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.doc-fallback-card {
+  margin: auto;
+  padding: 32px;
+  max-width: 440px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+.doc-fallback-card h4 { margin: 0; font-size: 17px; word-break: break-word; }
+.doc-fallback-card p { margin: 0; font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+
+/* Music Dock */
+.music-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  min-height: var(--dock-h);
+  background: rgba(15, 22, 33, 0.96);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border);
+  padding: 10px 20px;
+  display: grid;
+  grid-template-columns: minmax(200px, 1.1fr) minmax(260px, 1.6fr) minmax(180px, 0.9fr);
+  gap: 16px;
+  align-items: center;
+  z-index: 60;
+}
+
+.music-track { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.music-art { width: 48px; height: 48px; border-radius: 10px; object-fit: cover; flex-shrink: 0; border: 1px solid var(--border); cursor: pointer; }
+.music-art.fallback { display: grid; place-items: center; background: var(--cyan-deep); color: var(--cyan-bright); font-size: 20px; }
+.music-info { min-width: 0; flex: 1; }
+.music-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-artist { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-center { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.music-buttons { display: flex; align-items: center; gap: 10px; }
+
+.play-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: none;
+  background: var(--cyan);
+  color: #042029;
+  font-size: 15px;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.music-progress { width: 100%; display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+.music-progress input[type="range"], .music-right input[type="range"] { accent-color: var(--cyan); cursor: pointer; }
+.music-progress input[type="range"] { flex: 1; }
+.music-right { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.music-right input[type="range"] { width: 88px; }
+
+/* Queue Drawer */
+.queue-drawer {
+  position: fixed;
+  right: 18px;
+  bottom: 94px;
+  width: min(350px, calc(100% - 36px));
+  max-height: 400px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 14px;
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+.queue-list { overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.queue-row { display: flex; align-items: center; gap: 6px; }
+.queue-item { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; background: var(--surface-high); border: 1px solid transparent; cursor: pointer; text-align: left; font-size: 12px; }
+.queue-item.active { border-color: var(--cyan); color: var(--cyan-bright); }
+.queue-item-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.queue-item-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+
+/* Toasts */
+.toast-stack { position: fixed; top: 78px; right: 20px; z-index: 150; display: flex; flex-direction: column; gap: 8px; }
+.toast { background: var(--surface-highest); border: 1px solid var(--border); color: var(--text); padding: 11px 16px; border-radius: 12px; font-size: 13px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); }
+.toast.ok { border-color: rgba(16, 185, 129, 0.6); }
+.toast.err { border-color: rgba(244, 63, 94, 0.6); }
+
+/* Responsive */
+@media (max-width: 960px) {
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .music-dock { grid-template-columns: 1fr; gap: 10px; }
+  .music-right { justify-content: space-between; }
+}
+
+@media (max-width: 760px) {
+  .sidebar { position: fixed; left: -100%; transition: left 0.2s ease; box-shadow: 0 0 40px rgba(0, 0, 0, 0.65); }
+  .sidebar.open { left: 0; }
+  .mobile-menu-btn { display: grid; }
+  .topbar { padding: 0 14px; }
+  .content { padding: 16px; }
+  .offline-banner { margin: 10px 14px 0; }
+  .badge-pill { display: none; }
+}
+
+</style>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23080c12'/%3E%3Cpath d='M16 20l22 14-22 14z' fill='%2322d3ee'/%3E%3Cpath d='M42 22a14 14 0 010 20M48 16a22 22 0 010 32' stroke='%2367e8f9' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" hidden></div>
+
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="Sidebar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+            <path d="M5 5l11 7-11 7V5z" fill="#22d3ee"/>
+            <path d="M17.5 8.5a5 5 0 010 7" stroke="#67e8f9" stroke-width="2" stroke-linecap="round"/>
+            <path d="M20 6a8.5 8.5 0 010 12" stroke="#22d3ee" stroke-width="1.8" stroke-linecap="round" opacity="0.75"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">AirMedia</div>
+          <div class="brand-sub">LOCAL STREAMING</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Main navigation">
+        <button type="button" class="nav-item active" data-section="dashboard">
+          <span class="nav-icon">&#9635;</span> Dashboard
+        </button>
+        <button type="button" class="nav-item" data-section="all">
+          <span class="nav-icon">&#9783;</span> All Media
+        </button>
+        <button type="button" class="nav-item" data-section="video">
+          <span class="nav-icon">&#9654;</span> Videos
+        </button>
+        <button type="button" class="nav-item" data-section="image">
+          <span class="nav-icon">&#9634;</span> Photos
+        </button>
+        <button type="button" class="nav-item" data-section="audio">
+          <span class="nav-icon">&#9835;</span> Music
+        </button>
+        <button type="button" class="nav-item" data-section="document">
+          <span class="nav-icon">&#128196;</span> Documents
+        </button>
+        <div class="nav-divider"></div>
+        <button type="button" class="nav-item" data-section="favorites">
+          <span class="nav-icon">&#9829;</span> Favorites
+        </button>
+        <button type="button" class="nav-item" data-section="recent">
+          <span class="nav-icon">&#8634;</span> Recently Played
+        </button>
+        <button type="button" class="nav-item" data-section="settings">
+          <span class="nav-icon">&#9881;</span> Settings
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="conn-pill" id="sidebarConnPill">
+          <span class="status-dot" id="sidebarStatusDot"></span>
+          <span id="sidebarStatusText">Disconnected</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnSidebarDisconnect" hidden>Disconnect</button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-area">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <button type="button" class="icon-btn mobile-menu-btn" id="btnMobileMenu" aria-label="Toggle menu">&#9776;</button>
+        <div class="search-wrap">
+          <span class="search-icon" aria-hidden="true">&#128269;</span>
+          <input type="search" id="searchInput" placeholder="Search videos, photos, music, artist, or album..." autocomplete="off" />
+        </div>
+        <div class="topbar-actions">
+          <span class="badge-pill" id="topConnBadge">
+            <span class="status-dot" id="topStatusDot"></span>
+            <span id="topStatusText">Disconnected</span>
+          </span>
+          <button type="button" class="btn btn-outline btn-sm" id="btnReconnect">Reconnect</button>
+        </div>
+      </header>
+
+      <!-- Mid-session Disconnect Banner -->
+      <div class="offline-banner" id="offlineBanner" hidden>
+        <span>Connection to your phone server was interrupted. Make sure Wi-Fi is on and AirMedia Server is running.</span>
+        <button type="button" class="btn btn-outline btn-sm" id="btnOfflineRetry">Retry Now</button>
+      </div>
+
+      <!-- Content Root -->
+      <main class="content" id="contentRoot">
+        <!-- Pairing / Connect Screen -->
+        <section class="connect-view" id="connectView">
+          <div class="connect-card">
+            <div class="connect-hero">
+              <div class="brand-mark lg" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="32" height="32" fill="none">
+                  <path d="M5 5l11 7-11 7V5z" fill="#22d3ee"/>
+                  <path d="M17.5 8.5a5 5 0 010 7" stroke="#67e8f9" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M20 6a8.5 8.5 0 010 12" stroke="#22d3ee" stroke-width="1.8" stroke-linecap="round" opacity="0.75"/>
+                </svg>
+              </div>
+              <h1 id="connectTitle">Connect to AirMedia Server</h1>
+              <p id="connectSubtitle">Stream videos, photos, and music directly from your Android phone over local Wi-Fi — no cables, no cloud uploads.</p>
+            </div>
+
+            <!-- Hosted Launcher Steps (shown on HTTPS / file:// origins targeting local Wi-Fi) -->
+            <div class="launcher-steps" id="launcherSteps" hidden>
+              <div class="launcher-badge">Direct Wi-Fi Launcher</div>
+              <ol class="step-list">
+                <li>Open <strong>AirMedia Server</strong> on your Android phone and tap <strong>Start Server</strong>.</li>
+                <li>Make sure your phone and laptop are on the <strong>same Wi-Fi network</strong>.</li>
+                <li>Enter the address shown on the phone and click <strong>Open Player</strong> — it opens directly on your Wi-Fi with zero browser blocks.</li>
+              </ol>
+            </div>
+
+            <div class="mixed-content-alert" id="mixedContentAlert" hidden>
+              <strong>HTTPS to Local HTTP Notice:</strong> This page is loaded over HTTPS. If your browser blocks connecting to your phone's local HTTP IP, open your phone URL directly in a new tab:
+              <a id="directPhoneLink" href="#" rel="noopener noreferrer">Open Phone Server</a>
+            </div>
+
+            <form id="connectForm" class="connect-form" novalidate>
+              <div class="field">
+                <label for="serverUrlInput">Android Server URL</label>
+                <input type="url" id="serverUrlInput" placeholder="http://192.168.1.100:8765" required />
+                <span class="hint" id="serverUrlHint">Shown on your phone after tapping Start Server. Never hardcoded.</span>
+              </div>
+
+              <!-- Launcher Primary Actions (shown in Hosted Launcher mode) -->
+              <div class="launcher-actions" id="launcherActions" hidden>
+                <button type="button" class="btn btn-primary btn-lg" id="btnLaunchDirect">Open Player &#8594;</button>
+                <span class="launcher-preview" id="launcherPreview"></span>
+              </div>
+
+              <!-- In-Page Pairing Fields (always visible on phone origin / HTTPS tunnel, collapsible on launcher) -->
+              <div class="pin-pairing-block" id="pinPairingBlock">
+                <div class="field">
+                  <label for="pinInput">6-Digit Pairing PIN</label>
+                  <input type="text" id="pinInput" inputmode="numeric" maxlength="7" placeholder="e.g. 482 910" autocomplete="one-time-code" />
+                  <span class="hint">Or scan the QR code on your phone to pair automatically without typing the PIN.</span>
+                </div>
+
+                <div class="form-actions">
+                  <button type="button" class="btn btn-outline" id="btnTestConnection">Test Connection</button>
+                  <button type="submit" class="btn btn-primary" id="btnConnectSubmit">Pair &amp; Open Library</button>
+                </div>
+              </div>
+
+              <!-- Collapsible Advanced Toggle shown only in Launcher mode -->
+              <details class="advanced-pair-details" id="advancedPairDetails" hidden>
+                <summary>Using an HTTPS tunnel or custom browser settings? Pair inside this page</summary>
+                <div class="advanced-pair-body" id="advancedPairBody"></div>
+              </details>
+
+              <div class="connect-status-box" id="connectFeedback" hidden></div>
+            </form>
+
+            <div class="connect-notes">
+              <div><strong>Same Wi-Fi required:</strong> Guest Wi-Fi, AP isolation, firewalls, or VPNs can block phone-to-laptop traffic.</div>
+              <div><strong>Local HTTP notice:</strong> Streams stay on your LAN without cloud storage, but local HTTP is unencrypted. Use trusted private networks only.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Authenticated Views -->
+        <section class="workspace-view" id="workspaceView" hidden>
+          <div class="view-header">
+            <div>
+              <h2 id="viewTitle">Dashboard</h2>
+              <p class="view-subtitle" id="viewSubtitle">Connected to your Android device</p>
+            </div>
+            <div class="controls-bar" id="libraryControls" hidden>
+              <select id="sortSelect" aria-label="Sort media">
+                <option value="date">Date Added</option>
+                <option value="name">Name</option>
+                <option value="size">File Size</option>
+                <option value="type">File Type</option>
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" id="btnSortOrder" title="Toggle sort order">Desc &#8595;</button>
+              <button type="button" class="btn btn-outline btn-sm" id="btnRefreshLibrary">&#8635; Refresh</button>
+            </div>
+          </div>
+
+          <!-- Quick Category Filter Pills -->
+          <div class="filter-pills" id="quickFilterPills" hidden>
+            <button type="button" class="pill-btn" data-filter="all">All</button>
+            <button type="button" class="pill-btn" data-filter="video">Videos</button>
+            <button type="button" class="pill-btn" data-filter="image">Photos</button>
+            <button type="button" class="pill-btn" data-filter="audio">Music</button>
+            <button type="button" class="pill-btn" data-filter="document">Docs</button>
+          </div>
+
+          <!-- Dashboard Panels -->
+          <div id="dashboardContainer">
+            <div class="stats-grid">
+              <div class="stat-card" data-jump="video" role="button" tabindex="0">
+                <div class="stat-label">Videos</div>
+                <div class="stat-value" id="statVideos">—</div>
+              </div>
+              <div class="stat-card" data-jump="image" role="button" tabindex="0">
+                <div class="stat-label">Photos</div>
+                <div class="stat-value" id="statImages">—</div>
+              </div>
+              <div class="stat-card" data-jump="audio" role="button" tabindex="0">
+                <div class="stat-label">Music Tracks</div>
+                <div class="stat-value" id="statAudio">—</div>
+              </div>
+              <div class="stat-card" data-jump="document" role="button" tabindex="0">
+                <div class="stat-label">Documents</div>
+                <div class="stat-value" id="statDocs">—</div>
+              </div>
+              <div class="stat-card" data-jump="settings" role="button" tabindex="0">
+                <div class="stat-label">Connection</div>
+                <div class="stat-value stat-value-sm" id="statConn">Connected</div>
+              </div>
+            </div>
+
+            <div class="panel-header">
+              <h3>Recently Added</h3>
+              <button type="button" class="link-btn" data-jump="all">View all &#8594;</button>
+            </div>
+            <div class="media-grid" id="recentAddedGrid"></div>
+
+            <div class="panel-header">
+              <h3>Recently Played</h3>
+              <button type="button" class="link-btn" data-jump="recent">View history &#8594;</button>
+            </div>
+            <div class="media-grid" id="recentPlayedDashGrid"></div>
+          </div>
+
+          <!-- Media Grid View -->
+          <div id="mediaContainer" hidden>
+            <div class="media-grid" id="mediaGrid"></div>
+            <div class="pagination-bar" id="paginationBar" hidden>
+              <button type="button" class="btn btn-outline btn-sm" id="btnPrevPage">&#8592; Previous</button>
+              <span id="pageIndicator">Page 1 of 1</span>
+              <button type="button" class="btn btn-outline btn-sm" id="btnNextPage">Next &#8594;</button>
+            </div>
+          </div>
+
+          <!-- Settings View -->
+          <div id="settingsContainer" hidden>
+            <div class="settings-grid">
+              <div class="settings-card">
+                <h3>Server Connection</h3>
+                <div class="field">
+                  <label for="settingsServerUrl">Android Server URL</label>
+                  <input type="url" id="settingsServerUrl" placeholder="http://192.168.1.100:8765" />
+                </div>
+                <div class="form-actions">
+                  <button type="button" class="btn btn-outline btn-sm" id="btnSettingsTest">Test Connection</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="btnSettingsSaveUrl">Save &amp; Switch Server</button>
+                  <button type="button" class="btn btn-danger btn-sm" id="btnSettingsDisconnect">Disconnect</button>
+                </div>
+                <p class="hint" id="settingsServerInfo">Status: —</p>
+              </div>
+
+              <div class="settings-card">
+                <h3>Local Browser Data</h3>
+                <p class="hint">Favorites, playback positions, and recently played history are stored only in this browser. Pairing tokens stay strictly in memory and are never saved to localStorage.</p>
+                <div class="form-actions">
+                  <button type="button" class="btn btn-outline btn-sm" id="btnClearHistory">Clear History</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="btnClearFavorites">Clear Favorites</button>
+                </div>
+              </div>
+
+              <div class="settings-card">
+                <h3>Keyboard Shortcuts</h3>
+                <ul class="shortcut-list">
+                  <li><kbd>Space</kbd> Play / Pause video or music</li>
+                  <li><kbd>&#8592;</kbd> / <kbd>&#8594;</kbd> Seek video or switch photo</li>
+                  <li><kbd>&#8593;</kbd> / <kbd>&#8595;</kbd> Adjust video volume</li>
+                  <li><kbd>F</kbd> Fullscreen video or photo</li>
+                  <li><kbd>M</kbd> Mute / Unmute</li>
+                  <li><kbd>+</kbd> / <kbd>-</kbd> Zoom photo (or mouse wheel)</li>
+                  <li><kbd>Esc</kbd> Close player or viewer</li>
+                </ul>
+              </div>
+
+              <div class="settings-card">
+                <h3>Network &amp; Security Notes</h3>
+                <p class="hint">Both devices must be reachable on the same local Wi-Fi network. If hosted on GitHub Pages (HTTPS), some browsers block plain HTTP requests to local IPs due to mixed-content rules; in that case open the embedded web interface directly at your phone's http://IP:port URL.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Video Player Modal -->
+  <div class="modal-overlay" id="videoModal" hidden>
+    <div class="video-modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h3 id="videoTitle">Video</h3>
+          <div class="meta-line" id="videoMeta">—</div>
+        </div>
+        <div class="modal-header-actions">
+          <a class="icon-btn" id="btnVideoDownload" download title="Download video" aria-label="Download video">&#8681;</a>
+          <button type="button" class="icon-btn" id="btnVideoFav" title="Toggle Favorite">&#9825;</button>
+          <button type="button" class="icon-btn" id="btnCloseVideo" aria-label="Close video player">&#10005;</button>
+        </div>
+      </div>
+      <div class="video-stage" id="videoStage">
+        <video id="videoElement" controls playsinline preload="metadata"></video>
+        <div class="media-spinner" id="videoSpinner" hidden aria-label="Buffering"></div>
+        <div class="video-error-banner" id="videoErrorBanner" hidden></div>
+      </div>
+      <div class="video-controls-bar">
+        <div class="btn-group">
+          <button type="button" class="btn btn-outline btn-sm" id="btnPrevVideo">&#8592; Prev</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnNextVideo">Next &#8594;</button>
+          <span class="counter-label" id="videoCounter"></span>
+        </div>
+        <div class="btn-group">
+          <label class="inline-label" for="videoSpeedSelect">Speed</label>
+          <select id="videoSpeedSelect">
+            <option value="0.5">0.5×</option>
+            <option value="0.75">0.75×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
+          <button type="button" class="btn btn-outline btn-sm" id="btnVideoPip">PiP</button>
+          <button type="button" class="btn btn-outline btn-sm" id="btnVideoFullscreen">Fullscreen</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo Lightbox Modal -->
+  <div class="modal-overlay" id="photoModal" hidden>
+    <div class="photo-modal-card" id="photoModalCard">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h3 id="photoTitle">Photo</h3>
+          <div class="meta-line" id="photoMeta">—</div>
+        </div>
+        <div class="modal-header-actions">
+          <span class="counter-label" id="photoCounter"></span>
+          <a class="icon-btn" id="btnPhotoDownload" download title="Download photo" aria-label="Download photo">&#8681;</a>
+          <button type="button" class="icon-btn" id="btnPhotoFav" title="Toggle Favorite">&#9825;</button>
+          <button type="button" class="icon-btn" id="btnZoomOut" title="Zoom out">−</button>
+          <button type="button" class="icon-btn" id="btnZoomReset" title="Reset zoom">1:1</button>
+          <button type="button" class="icon-btn" id="btnZoomIn" title="Zoom in">+</button>
+          <button type="button" class="icon-btn" id="btnPhotoFullscreen" title="Fullscreen">&#x26F6;</button>
+          <button type="button" class="icon-btn" id="btnClosePhoto" aria-label="Close photo viewer">&#10005;</button>
+        </div>
+      </div>
+      <div class="photo-stage" id="photoStage">
+        <button type="button" class="stage-nav left" id="btnPrevPhoto" aria-label="Previous photo">&#8249;</button>
+        <div class="photo-frame" id="photoFrame">
+          <img id="photoElement" alt="Full resolution preview" draggable="false" />
+          <div class="photo-loading" id="photoLoading">Loading original…</div>
+        </div>
+        <button type="button" class="stage-nav right" id="btnNextPhoto" aria-label="Next photo">&#8250;</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Document / PDF Viewer Modal -->
+  <div class="modal-overlay" id="docModal" hidden>
+    <div class="doc-modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h3 id="docTitle">Document</h3>
+          <div class="meta-line" id="docMeta">—</div>
+        </div>
+        <div class="modal-header-actions">
+          <button type="button" class="icon-btn" id="btnDocFav" title="Toggle Favorite">&#9825;</button>
+          <a class="icon-btn" id="btnDocOpenTab" target="_blank" rel="noopener noreferrer" title="Open in new tab" aria-label="Open in new tab">&#8599;</a>
+          <a class="btn btn-primary btn-sm" id="btnDocDownload" download>Download</a>
+          <button type="button" class="icon-btn" id="btnCloseDoc" aria-label="Close document viewer">&#10005;</button>
+        </div>
+      </div>
+      <div class="doc-stage" id="docStage">
+        <iframe id="docPdfFrame" title="PDF preview" hidden></iframe>
+        <pre id="docTextPreview" class="doc-text-preview" hidden></pre>
+        <div id="docFallbackCard" class="doc-fallback-card" hidden>
+          <div class="doc-ext-badge lg" id="docFallbackBadge">FILE</div>
+          <h4 id="docFallbackName">Document</h4>
+          <p id="docFallbackInfo">This file type cannot be previewed directly in the browser. Download it to open on your laptop.</p>
+          <a class="btn btn-primary" id="btnDocFallbackDownload" download>Download File</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Persistent Music Player Dock -->
+  <div class="music-dock" id="musicDock" hidden>
+    <audio id="audioElement" preload="metadata"></audio>
+    <div class="music-track">
+      <img id="musicArtwork" class="music-art" alt="Album art" hidden />
+      <div id="musicArtFallback" class="music-art fallback">&#9835;</div>
+      <div class="music-info">
+        <div id="musicTitle" class="music-title">Not playing</div>
+        <div id="musicArtist" class="music-artist">—</div>
+      </div>
+      <button type="button" class="icon-btn" id="btnMusicFav" title="Toggle Favorite">&#9825;</button>
+    </div>
+
+    <div class="music-center">
+      <div class="music-buttons">
+        <button type="button" class="icon-btn sm" id="btnShuffle" title="Shuffle">&#8652;</button>
+        <button type="button" class="icon-btn sm" id="btnPrevTrack" title="Previous">&#9198;</button>
+        <button type="button" class="play-circle" id="btnPlayPause" title="Play / Pause">&#9654;</button>
+        <button type="button" class="icon-btn sm" id="btnNextTrack" title="Next">&#9197;</button>
+        <button type="button" class="icon-btn sm" id="btnRepeat" title="Repeat mode">&#8635;</button>
+      </div>
+      <div class="music-progress">
+        <span id="musicCurrentTime">0:00</span>
+        <input type="range" id="musicSeek" min="0" max="100" step="0.1" value="0" aria-label="Audio seek" />
+        <span id="musicDuration">0:00</span>
+      </div>
+    </div>
+
+    <div class="music-right">
+      <button type="button" class="icon-btn sm" id="btnMuteAudio" title="Mute">&#128266;</button>
+      <input type="range" id="musicVolume" min="0" max="1" step="0.05" value="0.9" aria-label="Volume" />
+      <button type="button" class="btn btn-ghost btn-sm" id="btnToggleQueue">Queue</button>
+      <button type="button" class="icon-btn sm" id="btnCloseMusic" title="Close player">&#10005;</button>
+    </div>
+  </div>
+
+  <!-- Audio Queue Drawer -->
+  <div class="queue-drawer" id="queueDrawer" hidden>
+    <div class="panel-header queue-header">
+      <h4>Up Next (<span id="queueCount">0</span>)</h4>
+      <div class="btn-group">
+        <button type="button" class="link-btn" id="btnClearQueue">Clear</button>
+        <button type="button" class="icon-btn sm" id="btnCloseQueue" aria-label="Close queue">&#10005;</button>
+      </div>
+    </div>
+    <div id="queueList" class="queue-list"></div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script>
+(() => {
+  "use strict";
+
+  const STORAGE_KEYS = {
+    SERVER_URL: "airmedia.serverUrl",
+    FAVORITES: "airmedia.favorites",
+    RECENT: "airmedia.recentlyPlayed",
+    RESUME: "airmedia.resumePositions"
+  };
+
+  // Security: sessionToken & mediaTicket stay strictly in JS memory, never in localStorage.
+  const state = {
+    baseUrl: "",
+    sessionToken: null,
+    mediaTicket: null,
+    clientId: null,
+    ticketExpiresAtMs: 0,
+    ticketRefreshTimer: null,
+    section: "dashboard",
+    searchQuery: "",
+    sort: "date",
+    order: "desc",
+    page: 1,
+    limit: 36,
+    totalPages: 1,
+    currentList: [],
+    videoList: [],
+    videoIndex: -1,
+    photoList: [],
+    photoIndex: -1,
+    photoZoom: 1,
+    photoPanX: 0,
+    photoPanY: 0,
+    photoDragging: false,
+    photoDragStartX: 0,
+    photoDragStartY: 0,
+    audioQueue: [],
+    audioIndex: -1,
+    shuffle: false,
+    repeatMode: "off", // off | all | one
+    favorites: loadJson(STORAGE_KEYS.FAVORITES, []),
+    recent: loadJson(STORAGE_KEYS.RECENT, []),
+    resumeMap: loadJson(STORAGE_KEYS.RESUME, {}),
+    searchTimer: null
+  };
+
+  const els = {
+    sidebar: document.getElementById("sidebar"),
+    sidebarBackdrop: document.getElementById("sidebarBackdrop"),
+    btnMobileMenu: document.getElementById("btnMobileMenu"),
+    navItems: Array.from(document.querySelectorAll(".nav-item")),
+    filterPills: Array.from(document.querySelectorAll(".pill-btn")),
+    quickFilterPills: document.getElementById("quickFilterPills"),
+    searchInput: document.getElementById("searchInput"),
+    sidebarStatusDot: document.getElementById("sidebarStatusDot"),
+    sidebarStatusText: document.getElementById("sidebarStatusText"),
+    btnSidebarDisconnect: document.getElementById("btnSidebarDisconnect"),
+    topStatusDot: document.getElementById("topStatusDot"),
+    topStatusText: document.getElementById("topStatusText"),
+    btnReconnect: document.getElementById("btnReconnect"),
+    offlineBanner: document.getElementById("offlineBanner"),
+    btnOfflineRetry: document.getElementById("btnOfflineRetry"),
+
+    connectView: document.getElementById("connectView"),
+    connectTitle: document.getElementById("connectTitle"),
+    connectSubtitle: document.getElementById("connectSubtitle"),
+    launcherSteps: document.getElementById("launcherSteps"),
+    launcherActions: document.getElementById("launcherActions"),
+    btnLaunchDirect: document.getElementById("btnLaunchDirect"),
+    launcherPreview: document.getElementById("launcherPreview"),
+    pinPairingBlock: document.getElementById("pinPairingBlock"),
+    advancedPairDetails: document.getElementById("advancedPairDetails"),
+    advancedPairBody: document.getElementById("advancedPairBody"),
+    mixedContentAlert: document.getElementById("mixedContentAlert"),
+    directPhoneLink: document.getElementById("directPhoneLink"),
+    connectForm: document.getElementById("connectForm"),
+    serverUrlInput: document.getElementById("serverUrlInput"),
+    serverUrlHint: document.getElementById("serverUrlHint"),
+    pinInput: document.getElementById("pinInput"),
+    connectFeedback: document.getElementById("connectFeedback"),
+    btnTestConnection: document.getElementById("btnTestConnection"),
+    btnConnectSubmit: document.getElementById("btnConnectSubmit"),
+
+    workspaceView: document.getElementById("workspaceView"),
+    viewTitle: document.getElementById("viewTitle"),
+    viewSubtitle: document.getElementById("viewSubtitle"),
+    libraryControls: document.getElementById("libraryControls"),
+    sortSelect: document.getElementById("sortSelect"),
+    btnSortOrder: document.getElementById("btnSortOrder"),
+    btnRefreshLibrary: document.getElementById("btnRefreshLibrary"),
+
+    dashboardContainer: document.getElementById("dashboardContainer"),
+    statVideos: document.getElementById("statVideos"),
+    statImages: document.getElementById("statImages"),
+    statAudio: document.getElementById("statAudio"),
+    statDocs: document.getElementById("statDocs"),
+    statConn: document.getElementById("statConn"),
+    recentAddedGrid: document.getElementById("recentAddedGrid"),
+    recentPlayedDashGrid: document.getElementById("recentPlayedDashGrid"),
+
+    mediaContainer: document.getElementById("mediaContainer"),
+    mediaGrid: document.getElementById("mediaGrid"),
+    paginationBar: document.getElementById("paginationBar"),
+    btnPrevPage: document.getElementById("btnPrevPage"),
+    btnNextPage: document.getElementById("btnNextPage"),
+    pageIndicator: document.getElementById("pageIndicator"),
+
+    settingsContainer: document.getElementById("settingsContainer"),
+    settingsServerUrl: document.getElementById("settingsServerUrl"),
+    btnSettingsTest: document.getElementById("btnSettingsTest"),
+    btnSettingsSaveUrl: document.getElementById("btnSettingsSaveUrl"),
+    btnSettingsDisconnect: document.getElementById("btnSettingsDisconnect"),
+    settingsServerInfo: document.getElementById("settingsServerInfo"),
+    btnClearHistory: document.getElementById("btnClearHistory"),
+    btnClearFavorites: document.getElementById("btnClearFavorites"),
+
+    videoModal: document.getElementById("videoModal"),
+    videoStage: document.getElementById("videoStage"),
+    videoTitle: document.getElementById("videoTitle"),
+    videoMeta: document.getElementById("videoMeta"),
+    videoCounter: document.getElementById("videoCounter"),
+    videoElement: document.getElementById("videoElement"),
+    videoSpinner: document.getElementById("videoSpinner"),
+    videoErrorBanner: document.getElementById("videoErrorBanner"),
+    btnVideoDownload: document.getElementById("btnVideoDownload"),
+    btnVideoFav: document.getElementById("btnVideoFav"),
+    btnCloseVideo: document.getElementById("btnCloseVideo"),
+    btnPrevVideo: document.getElementById("btnPrevVideo"),
+    btnNextVideo: document.getElementById("btnNextVideo"),
+    videoSpeedSelect: document.getElementById("videoSpeedSelect"),
+    btnVideoPip: document.getElementById("btnVideoPip"),
+    btnVideoFullscreen: document.getElementById("btnVideoFullscreen"),
+
+    photoModal: document.getElementById("photoModal"),
+    photoModalCard: document.getElementById("photoModalCard"),
+    photoTitle: document.getElementById("photoTitle"),
+    photoMeta: document.getElementById("photoMeta"),
+    photoCounter: document.getElementById("photoCounter"),
+    photoStage: document.getElementById("photoStage"),
+    photoFrame: document.getElementById("photoFrame"),
+    photoElement: document.getElementById("photoElement"),
+    photoLoading: document.getElementById("photoLoading"),
+    btnPhotoDownload: document.getElementById("btnPhotoDownload"),
+    btnPhotoFav: document.getElementById("btnPhotoFav"),
+    btnZoomOut: document.getElementById("btnZoomOut"),
+    btnZoomReset: document.getElementById("btnZoomReset"),
+    btnZoomIn: document.getElementById("btnZoomIn"),
+    btnPhotoFullscreen: document.getElementById("btnPhotoFullscreen"),
+    btnClosePhoto: document.getElementById("btnClosePhoto"),
+    btnPrevPhoto: document.getElementById("btnPrevPhoto"),
+    btnNextPhoto: document.getElementById("btnNextPhoto"),
+
+    docModal: document.getElementById("docModal"),
+    docTitle: document.getElementById("docTitle"),
+    docMeta: document.getElementById("docMeta"),
+    btnDocFav: document.getElementById("btnDocFav"),
+    btnDocOpenTab: document.getElementById("btnDocOpenTab"),
+    btnDocDownload: document.getElementById("btnDocDownload"),
+    btnCloseDoc: document.getElementById("btnCloseDoc"),
+    docPdfFrame: document.getElementById("docPdfFrame"),
+    docTextPreview: document.getElementById("docTextPreview"),
+    docFallbackCard: document.getElementById("docFallbackCard"),
+    docFallbackBadge: document.getElementById("docFallbackBadge"),
+    docFallbackName: document.getElementById("docFallbackName"),
+    docFallbackInfo: document.getElementById("docFallbackInfo"),
+    btnDocFallbackDownload: document.getElementById("btnDocFallbackDownload"),
+
+    musicDock: document.getElementById("musicDock"),
+    audioElement: document.getElementById("audioElement"),
+    musicArtwork: document.getElementById("musicArtwork"),
+    musicArtFallback: document.getElementById("musicArtFallback"),
+    musicTitle: document.getElementById("musicTitle"),
+    musicArtist: document.getElementById("musicArtist"),
+    btnMusicFav: document.getElementById("btnMusicFav"),
+    btnShuffle: document.getElementById("btnShuffle"),
+    btnPrevTrack: document.getElementById("btnPrevTrack"),
+    btnPlayPause: document.getElementById("btnPlayPause"),
+    btnNextTrack: document.getElementById("btnNextTrack"),
+    btnRepeat: document.getElementById("btnRepeat"),
+    musicCurrentTime: document.getElementById("musicCurrentTime"),
+    musicSeek: document.getElementById("musicSeek"),
+    musicDuration: document.getElementById("musicDuration"),
+    btnMuteAudio: document.getElementById("btnMuteAudio"),
+    musicVolume: document.getElementById("musicVolume"),
+    btnToggleQueue: document.getElementById("btnToggleQueue"),
+    btnCloseMusic: document.getElementById("btnCloseMusic"),
+    queueDrawer: document.getElementById("queueDrawer"),
+    queueCount: document.getElementById("queueCount"),
+    btnClearQueue: document.getElementById("btnClearQueue"),
+    btnCloseQueue: document.getElementById("btnCloseQueue"),
+    queueList: document.getElementById("queueList"),
+    toastStack: document.getElementById("toastStack")
+  };
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function saveJson(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
+  }
+
+  function normalizeBaseUrl(raw) {
+    const cleaned = (raw || "").trim().replace(/\/+$/, "");
+    if (!cleaned) return "";
+    if (!/^https?:\/\//i.test(cleaned)) return `http://${cleaned}`;
+    return cleaned;
+  }
+
+  function isSafeHttpUrl(url) {
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
+
+  function isPrivateOrLocalHttpUrl(url) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "http:") return false;
+      const h = parsed.hostname.toLowerCase();
+      if (h === "localhost" || h === "127.0.0.1" || h.endsWith(".local")) return true;
+      const parts = h.split(".").map((p) => (/^\d+$/.test(p) ? Number(p) : -1));
+      if (parts.length !== 4 || parts.some((n) => n < 0 || n > 255)) return false;
+      return (
+        parts[0] === 10 ||
+        (parts[0] === 192 && parts[1] === 168) ||
+        (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31)
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  function isExternalHostPage() {
+    return location.protocol === "https:" || location.protocol === "file:";
+  }
+
+  function needsDirectLaunch(rawUrl) {
+    if (!isExternalHostPage()) return false;
+    const trimmed = (rawUrl || "").trim();
+    if (!trimmed) return true;
+    const normalized = normalizeBaseUrl(trimmed);
+    if (!isSafeHttpUrl(normalized)) return true;
+    if (location.protocol === "file:") return true;
+    return isPrivateOrLocalHttpUrl(normalized);
+  }
+
+  function detectInitialServerUrl() {
+    try {
+      const qp = new URLSearchParams(location.search).get("server");
+      if (qp) {
+        const normalizedQp = normalizeBaseUrl(qp);
+        if (isSafeHttpUrl(normalizedQp)) return normalizedQp;
+      }
+    } catch {}
+    const saved = localStorage.getItem(STORAGE_KEYS.SERVER_URL);
+    if (location.protocol === "http:" && !location.hostname.endsWith(".github.io") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+      return location.origin;
+    }
+    if (saved && isSafeHttpUrl(saved)) return normalizeBaseUrl(saved);
+    return "";
+  }
+
+  function launchDirectPlayer(rawUrl, qrToken = null) {
+    const normalized = normalizeBaseUrl(rawUrl);
+    if (!normalized || !isSafeHttpUrl(normalized)) {
+      showConnectFeedback("Enter your phone's address first, e.g. http://192.168.1.5:8765", false);
+      els.serverUrlInput.focus();
+      return;
+    }
+    localStorage.setItem(STORAGE_KEYS.SERVER_URL, normalized);
+    const target = qrToken
+      ? `${normalized}/#pair=${encodeURIComponent(qrToken)}`
+      : normalized;
+    location.assign(target);
+  }
+
+  function updateMixedContentHint(rawUrl) {
+    const trimmed = (rawUrl || "").trim();
+    const normalized = normalizeBaseUrl(trimmed);
+    const launcherMode = needsDirectLaunch(trimmed);
+
+    // Toggle Hosted Launcher Mode (Option 1: redirect HTTPS/file:// directly to phone LAN HTTP player)
+    els.launcherSteps.hidden = !launcherMode;
+    els.launcherActions.hidden = !launcherMode;
+    els.advancedPairDetails.hidden = !launcherMode;
+    els.mixedContentAlert.hidden = true;
+
+    if (launcherMode) {
+      els.connectTitle.textContent = "Launch AirMedia Player";
+      els.connectSubtitle.textContent = "Enter your Android phone's Wi-Fi address to open the full media player directly — zero browser blocks, full LAN speed.";
+      els.serverUrlHint.textContent = "Example: 192.168.1.5:8765 (shown on your phone after tapping Start Server).";
+      if (els.pinPairingBlock.parentElement !== els.advancedPairBody) {
+        els.advancedPairBody.appendChild(els.pinPairingBlock);
+      }
+      if (trimmed && isSafeHttpUrl(normalized)) {
+        els.btnLaunchDirect.textContent = "Open Player →";
+        els.launcherPreview.textContent = `Opens ${normalized} directly on your Wi-Fi`;
+      } else {
+        els.btnLaunchDirect.textContent = "Open Player →";
+        els.launcherPreview.textContent = "Redirects straight to your phone's built-in player";
+      }
+      if (location.protocol === "file:" && trimmed && isSafeHttpUrl(normalized)) {
+        els.directPhoneLink.href = normalized;
+        els.directPhoneLink.textContent = normalized;
+      }
+    } else {
+      els.connectTitle.textContent = "Connect to AirMedia Server";
+      els.connectSubtitle.textContent = "Stream videos, photos, and music directly from your Android phone over local Wi-Fi — no cables, no cloud uploads.";
+      els.serverUrlHint.textContent = "Shown on your phone after tapping Start Server. Never hardcoded.";
+      if (els.pinPairingBlock.parentElement !== els.connectForm) {
+        els.connectForm.insertBefore(els.pinPairingBlock, els.advancedPairDetails);
+      }
+      els.advancedPairDetails.open = false;
+    }
+  }
+
+  function toast(message, kind = "info") {
+    const node = document.createElement("div");
+    node.className = `toast ${kind}`;
+    node.textContent = message;
+    els.toastStack.appendChild(node);
+    setTimeout(() => node.remove(), 3600);
+  }
+
+  function setSidebarOpen(open) {
+    els.sidebar.classList.toggle("open", open);
+    els.sidebarBackdrop.hidden = !open;
+  }
+
+  function setConnectionStatus(kind, label) {
+    const cls = kind === "connected" ? "connected" : kind === "connecting" ? "connecting" : kind === "error" ? "error" : "";
+    [els.sidebarStatusDot, els.topStatusDot].forEach((dot) => { dot.className = `status-dot ${cls}`; });
+    els.sidebarStatusText.textContent = label;
+    els.topStatusText.textContent = label;
+    els.statConn.textContent = label;
+    els.btnSidebarDisconnect.hidden = kind !== "connected";
+    els.offlineBanner.hidden = !(kind === "error" && state.sessionToken);
+  }
+
+  function showConnectFeedback(message, ok) {
+    els.connectFeedback.hidden = false;
+    els.connectFeedback.className = `connect-status-box ${ok ? "ok" : "err"}`;
+    els.connectFeedback.textContent = message;
+  }
+
+  async function apiFetch(path, options = {}, requiresAuth = true) {
+    const base = normalizeBaseUrl(state.baseUrl);
+    if (!base || !isSafeHttpUrl(base)) throw new Error("Please configure a valid Android Server URL first.");
+
+    const headers = Object.assign({}, options.headers || {});
+    if (requiresAuth && state.sessionToken) headers.Authorization = `Bearer ${state.sessionToken}`;
+    if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+
+    let res;
+    try {
+      res = await fetch(`${base}${path}`, Object.assign({}, options, { headers }));
+    } catch {
+      setConnectionStatus("error", "Unavailable");
+      throw new Error("Cannot reach phone server. Check Wi-Fi and verify the server is running.");
+    }
+
+    let payload = null;
+    try { payload = await res.json(); } catch { payload = { success: false, message: `Server responded with HTTP ${res.status}` }; }
+
+    if (res.status === 401 && requiresAuth) {
+      clearSession();
+      showConnectView("Session expired or revoked. Please pair again.");
+      throw new Error(payload.message || "Authentication required.");
+    }
+    if (!res.ok || !payload.success) {
+      throw new Error(payload.message || `Request failed (${res.status})`);
+    }
+    setConnectionStatus("connected", "Connected");
+    return payload;
+  }
+
+  function buildMediaUrl(relativePath) {
+    const base = normalizeBaseUrl(state.baseUrl);
+    if (!state.mediaTicket) return `${base}${relativePath}`;
+    const sep = relativePath.includes("?") ? "&" : "?";
+    return `${base}${relativePath}${sep}mt=${encodeURIComponent(state.mediaTicket)}`;
+  }
+
+  async function testConnection(targetUrl) {
+    const url = normalizeBaseUrl(targetUrl);
+    if (!url || !isSafeHttpUrl(url)) throw new Error("Enter a valid URL, e.g. http://192.168.1.100:8765");
+    setConnectionStatus("connecting", "Connecting…");
+    let res;
+    try {
+      res = await fetch(`${url}/api/status`, { method: "GET" });
+    } catch {
+      const hint = location.protocol === "file:"
+        ? `Browser blocked local file:// request. Open ${url} directly in a new browser tab instead.`
+        : "Could not reach server. Confirm both devices are on the same Wi-Fi, turn off Brave Shields/VPN if active, and try opening the phone URL directly.";
+      throw new Error(hint);
+    }
+    if (!res.ok) throw new Error(`Server returned HTTP ${res.status}`);
+    const payload = await res.json();
+    if (!payload.success) throw new Error(payload.message || "Unexpected response.");
+    return payload.data;
+  }
+
+  async function pairWithServer(targetUrl, { token = null, pin = null } = {}) {
+    const url = normalizeBaseUrl(targetUrl);
+    if (!url || !isSafeHttpUrl(url)) throw new Error("Enter a valid Android Server URL.");
+    state.baseUrl = url;
+    localStorage.setItem(STORAGE_KEYS.SERVER_URL, url);
+
+    setConnectionStatus("connecting", "Pairing…");
+    const body = {};
+    if (token) body.token = token;
+    if (pin) body.pin = pin.replace(/\s+/g, "");
+
+    const payload = await apiFetch("/api/pair", { method: "POST", body: JSON.stringify(body) }, false);
+
+    state.sessionToken = payload.data.sessionToken;
+    state.mediaTicket = payload.data.mediaTicket;
+    state.clientId = payload.data.clientId;
+    state.ticketExpiresAtMs = payload.data.ticketExpiresAtMs || 0;
+    scheduleTicketRefresh();
+
+    els.settingsServerUrl.value = state.baseUrl;
+    setConnectionStatus("connected", "Connected");
+    showWorkspaceView();
+    toast("Connected to AirMedia Server", "ok");
+    await loadCurrentSection();
+  }
+
+  function scheduleTicketRefresh() {
+    if (state.ticketRefreshTimer) clearInterval(state.ticketRefreshTimer);
+    state.ticketRefreshTimer = setInterval(async () => {
+      if (!state.sessionToken) return;
+      try {
+        const res = await apiFetch("/api/refresh-ticket", { method: "POST" });
+        state.mediaTicket = res.data.mediaTicket;
+        state.ticketExpiresAtMs = res.data.ticketExpiresAtMs || 0;
+      } catch {}
+    }, 60 * 60 * 1000);
+  }
+
+  function clearSession() {
+    if (state.ticketRefreshTimer) clearInterval(state.ticketRefreshTimer);
+    state.ticketRefreshTimer = null;
+    state.sessionToken = null;
+    state.mediaTicket = null;
+    state.clientId = null;
+    state.ticketExpiresAtMs = 0;
+    setConnectionStatus("disconnected", "Disconnected");
+  }
+
+  async function disconnect() {
+    if (state.sessionToken) {
+      try {
+        await apiFetch("/api/revoke", { method: "POST", body: JSON.stringify({ clientId: state.clientId }) });
+      } catch {}
+    }
+    closeVideoModal();
+    closePhotoModal();
+    stopAudio();
+    clearSession();
+    showConnectView();
+    toast("Disconnected from phone server");
+  }
+
+  function showConnectView(errorMsg = "") {
+    els.connectView.hidden = false;
+    els.workspaceView.hidden = true;
+    const url = state.baseUrl || detectInitialServerUrl();
+    els.serverUrlInput.value = url;
+    updateMixedContentHint(url);
+    if (errorMsg) showConnectFeedback(errorMsg, false);
+    else els.connectFeedback.hidden = true;
+  }
+
+  function showWorkspaceView() {
+    els.connectView.hidden = true;
+    els.workspaceView.hidden = false;
+  }
+
+  async function setSection(section) {
+    state.section = section;
+    state.page = 1;
+    setSidebarOpen(false);
+    els.navItems.forEach((btn) => btn.classList.toggle("active", btn.dataset.section === section));
+    els.filterPills.forEach((btn) => btn.classList.toggle("active", btn.dataset.filter === section));
+    if (!state.sessionToken) return;
+    await loadCurrentSection();
+  }
+
+  async function loadCurrentSection() {
+    const s = state.section;
+    const isMediaTab = s === "all" || s === "video" || s === "image" || s === "audio" || s === "document";
+    els.dashboardContainer.hidden = s !== "dashboard";
+    els.mediaContainer.hidden = (s === "dashboard" || s === "settings");
+    els.settingsContainer.hidden = s !== "settings";
+    els.libraryControls.hidden = !isMediaTab;
+    els.quickFilterPills.hidden = !isMediaTab;
+
+    const titles = {
+      dashboard: ["Dashboard", `Streaming from ${state.baseUrl}`],
+      all: ["All Media", "Videos, photos, music, and documents from your Android phone"],
+      video: ["Videos", "Direct HTTP byte-range streaming with instant seeking"],
+      image: ["Photos", "Lazy-loaded gallery previews and zoomable lightbox"],
+      audio: ["Music", "Queue, shuffle, repeat, and album artwork playback"],
+      document: ["Documents", "Browse PDFs, Office files, text files, and archives from your phone"],
+      favorites: ["Favorites", "Saved locally in this browser"],
+      recent: ["Recently Played", "Resume videos or replay recent files"],
+      settings: ["Settings", "Manage connection URL, history, and shortcuts"]
+    };
+    const [t, sub] = titles[s] || titles.all;
+    els.viewTitle.textContent = t;
+    els.viewSubtitle.textContent = sub;
+
+    if (s === "dashboard") await loadDashboard();
+    else if (s === "settings") await loadSettingsInfo();
+    else if (s === "favorites") {
+      renderMediaGrid(els.mediaGrid, filterLocalItems(state.favorites), "No favorites yet. Tap the heart icon on any item.");
+      els.paginationBar.hidden = true;
+    } else if (s === "recent") {
+      renderMediaGrid(els.mediaGrid, filterLocalItems(state.recent), "No recently played items yet.", true);
+      els.paginationBar.hidden = true;
+    } else {
+      await loadRemoteMediaPage(s === "all" ? "" : s);
+    }
+  }
+
+  function filterLocalItems(items) {
+    const q = state.searchQuery.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((it) =>
+      (it.name || "").toLowerCase().includes(q) ||
+      (it.artist || "").toLowerCase().includes(q) ||
+      (it.album || "").toLowerCase().includes(q) ||
+      (it.category || "").toLowerCase().includes(q)
+    );
+  }
+
+  async function loadDashboard() {
+    renderSkeletons(els.recentAddedGrid, 4);
+    try {
+      const [statsRes, addedRes] = await Promise.all([
+        apiFetch("/api/stats"),
+        apiFetch("/api/media?sort=date&order=desc&page=1&limit=8")
+      ]);
+      els.statVideos.textContent = String(statsRes.data.totalVideos);
+      els.statImages.textContent = String(statsRes.data.totalImages);
+      els.statAudio.textContent = String(statsRes.data.totalAudio);
+      els.statDocs.textContent = String(statsRes.data.totalDocuments || 0);
+      renderMediaGrid(els.recentAddedGrid, addedRes.data, "No media found on your phone yet.");
+      renderMediaGrid(els.recentPlayedDashGrid, state.recent.slice(0, 4), "Play any video, photo, song, or document to see it here.", true);
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  }
+
+  async function loadRemoteMediaPage(typeFilter) {
+    renderSkeletons(els.mediaGrid, 8);
+    const params = new URLSearchParams({
+      sort: state.sort,
+      order: state.order,
+      page: String(state.page),
+      limit: String(state.limit)
+    });
+    if (typeFilter) params.set("type", typeFilter);
+    if (state.searchQuery.trim()) params.set("q", state.searchQuery.trim());
+
+    try {
+      const res = await apiFetch(`/api/media?${params.toString()}`);
+      state.currentList = res.data || [];
+      if (typeFilter === "video") state.videoList = state.currentList;
+      if (typeFilter === "image") state.photoList = state.currentList;
+      if (typeFilter === "audio") state.audioQueue = state.currentList;
+
+      renderMediaGrid(
+        els.mediaGrid,
+        state.currentList,
+        state.searchQuery ? "No media matched your search." : "No media files found in this category."
+      );
+
+      const p = res.pagination;
+      if (p && p.totalPages > 1) {
+        els.paginationBar.hidden = false;
+        state.totalPages = p.totalPages;
+        els.pageIndicator.textContent = `Page ${p.page} of ${p.totalPages} (${p.totalItems} items)`;
+        els.btnPrevPage.disabled = !p.hasPrev;
+        els.btnNextPage.disabled = !p.hasNext;
+      } else {
+        els.paginationBar.hidden = true;
+      }
+    } catch (err) {
+      renderMediaGrid(els.mediaGrid, [], err.message);
+      els.paginationBar.hidden = true;
+    }
+  }
+
+  async function loadSettingsInfo() {
+    els.settingsServerUrl.value = state.baseUrl;
+    try {
+      const status = await testConnection(state.baseUrl);
+      setConnectionStatus("connected", "Connected");
+      els.settingsServerInfo.textContent =
+        `Connected • ${status.deviceModel || "Android"} • AirMedia v${status.version} • Uptime ${formatDuration(status.uptimeSeconds * 1000)}`;
+    } catch (err) {
+      els.settingsServerInfo.textContent = `Unavailable: ${err.message}`;
+      setConnectionStatus("error", "Unavailable");
+    }
+  }
+
+  function renderSkeletons(container, count) {
+    container.textContent = "";
+    for (let i = 0; i < count; i++) {
+      const sk = document.createElement("div");
+      sk.className = "skeleton";
+      container.appendChild(sk);
+    }
+  }
+
+  function isFavorite(id) { return state.favorites.some((item) => item.id === id); }
+
+  function toggleFavorite(item) {
+    const exists = isFavorite(item.id);
+    if (exists) {
+      state.favorites = state.favorites.filter((it) => it.id !== item.id);
+      toast("Removed from Favorites");
+    } else {
+      state.favorites = [item, ...state.favorites.filter((it) => it.id !== item.id)].slice(0, 200);
+      toast("Added to Favorites", "ok");
+    }
+    saveJson(STORAGE_KEYS.FAVORITES, state.favorites);
+    if (state.section === "favorites") {
+      renderMediaGrid(els.mediaGrid, filterLocalItems(state.favorites), "No favorites yet.");
+    }
+    return !exists;
+  }
+
+  function recordRecent(item) {
+    state.recent = [item, ...state.recent.filter((it) => it.id !== item.id)].slice(0, 50);
+    saveJson(STORAGE_KEYS.RECENT, state.recent);
+  }
+
+  function removeRecent(id) {
+    state.recent = state.recent.filter((it) => it.id !== id);
+    saveJson(STORAGE_KEYS.RECENT, state.recent);
+    if (state.section === "recent") {
+      renderMediaGrid(els.mediaGrid, filterLocalItems(state.recent), "No recently played items yet.", true);
+    } else if (state.section === "dashboard") {
+      renderMediaGrid(els.recentPlayedDashGrid, state.recent.slice(0, 4), "Play any video, photo, or song to see it here.", true);
+    }
+  }
+
+  function renderMediaGrid(container, items, emptyMessage, allowRemoveRecent = false) {
+    container.textContent = "";
+    if (!items || items.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = emptyMessage;
+      container.appendChild(empty);
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    for (const item of items) {
+      const card = document.createElement("div");
+      card.className = "media-card";
+
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "card-thumb-wrap";
+
+      const fallback = document.createElement("div");
+      if (item.category === "document") {
+        const ext = (item.extension || item.name.split(".").pop() || "DOC").slice(0, 6).toUpperCase();
+        fallback.className = `doc-ext-badge ${docBadgeClass(ext)}`;
+        fallback.textContent = ext;
+      } else {
+        fallback.className = "thumb-placeholder";
+        fallback.textContent = item.category === "video" ? "▶" : item.category === "audio" ? "♪" : "▢";
+      }
+      thumbWrap.appendChild(fallback);
+
+      const isPdf = item.category === "document" && (
+        (item.mimeType || "").toLowerCase() === "application/pdf" ||
+        (item.extension || "").toLowerCase() === "pdf" ||
+        (item.name || "").toLowerCase().endsWith(".pdf")
+      );
+      if (item.category !== "document" || isPdf) {
+        const img = document.createElement("img");
+        img.loading = "lazy";
+        img.alt = item.name;
+        img.src = buildMediaUrl(item.thumbnailUrl);
+        img.onload = () => { fallback.style.display = "none"; };
+        img.onerror = () => { img.remove(); };
+        thumbWrap.appendChild(img);
+      }
+
+      const typeChip = document.createElement("span");
+      typeChip.className = "card-type-chip";
+      typeChip.textContent = item.category === "document" ? "doc" : item.category;
+      thumbWrap.appendChild(typeChip);
+
+      const topActions = document.createElement("div");
+      topActions.className = "card-actions-top";
+
+      const favBtn = document.createElement("button");
+      favBtn.type = "button";
+      favBtn.className = `card-fav-btn ${isFavorite(item.id) ? "active" : ""}`;
+      favBtn.title = "Toggle favorite";
+      favBtn.textContent = isFavorite(item.id) ? "♥" : "♡";
+      favBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const active = toggleFavorite(item);
+        favBtn.classList.toggle("active", active);
+        favBtn.textContent = active ? "♥" : "♡";
+      });
+      topActions.appendChild(favBtn);
+
+      if (allowRemoveRecent) {
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "card-fav-btn";
+        rmBtn.title = "Remove from history";
+        rmBtn.textContent = "×";
+        rmBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          removeRecent(item.id);
+        });
+        topActions.appendChild(rmBtn);
+      }
+      thumbWrap.appendChild(topActions);
+
+      const resumeSec = Number(state.resumeMap[item.id] || 0);
+      if (item.category === "video" && resumeSec > 5) {
+        const resumePill = document.createElement("span");
+        resumePill.className = "card-resume-pill";
+        resumePill.textContent = `Resume ${formatDuration(resumeSec * 1000)}`;
+        thumbWrap.appendChild(resumePill);
+      }
+
+      if (item.durationMs > 0) {
+        const badge = document.createElement("span");
+        badge.className = "card-badge";
+        badge.textContent = formatDuration(item.durationMs);
+        thumbWrap.appendChild(badge);
+      } else if (item.width > 0 && item.height > 0) {
+        const badge = document.createElement("span");
+        badge.className = "card-badge";
+        badge.textContent = `${item.width}×${item.height}`;
+        thumbWrap.appendChild(badge);
+      }
+
+      const body = document.createElement("div");
+      body.className = "card-body";
+      const title = document.createElement("div");
+      title.className = "card-title";
+      title.textContent = item.name;
+      const meta = document.createElement("div");
+      meta.className = "card-meta";
+      const subParts = [formatBytes(item.size)];
+      if (item.artist) subParts.unshift(item.artist);
+      else if (item.album) subParts.unshift(item.album);
+      meta.textContent = subParts.join(" • ");
+
+      body.appendChild(title);
+      body.appendChild(meta);
+      card.appendChild(thumbWrap);
+      card.appendChild(body);
+      card.addEventListener("click", () => openMediaItem(item, items));
+      fragment.appendChild(card);
+    }
+    container.appendChild(fragment);
+  }
+
+  function openMediaItem(item, siblingList) {
+    recordRecent(item);
+    if (item.category === "video") {
+      state.videoList = siblingList.filter((it) => it.category === "video");
+      state.videoIndex = state.videoList.findIndex((it) => it.id === item.id);
+      openVideoModal(item);
+    } else if (item.category === "image") {
+      state.photoList = siblingList.filter((it) => it.category === "image");
+      state.photoIndex = state.photoList.findIndex((it) => it.id === item.id);
+      openPhotoModal(item);
+    } else if (item.category === "audio") {
+      state.audioQueue = siblingList.filter((it) => it.category === "audio");
+      state.audioIndex = state.audioQueue.findIndex((it) => it.id === item.id);
+      playAudioItem(item);
+    } else if (item.category === "document") {
+      openDocumentModal(item);
+    }
+  }
+
+  let activeDocItem = null;
+
+  function docBadgeClass(extUpper) {
+    const e = (extUpper || "").toLowerCase();
+    if (e === "pdf") return "pdf";
+    if (["doc", "docx", "rtf", "odt"].includes(e)) return "office";
+    if (["xls", "xlsx", "csv", "ods"].includes(e)) return "sheet";
+    if (["ppt", "pptx", "odp"].includes(e)) return "slide";
+    if (["zip", "rar", "7z", "tar", "gz"].includes(e)) return "archive";
+    return "";
+  }
+
+  async function openDocumentModal(item) {
+    activeDocItem = item;
+    const ext = (item.extension || (item.name.includes(".") ? item.name.split(".").pop() : "") || "FILE").toLowerCase();
+    const extUpper = ext.slice(0, 6).toUpperCase();
+    const isPdf = (item.mimeType || "").toLowerCase() === "application/pdf" || ext === "pdf";
+    const isText = ["txt", "md", "csv", "json", "log"].includes(ext) ||
+      (item.mimeType || "").toLowerCase().startsWith("text/plain");
+
+    const inlineUrl = buildMediaUrl(item.streamUrl);
+    const downloadUrl = buildMediaUrl(`${item.streamUrl}?download=1`);
+
+    els.docTitle.textContent = item.name;
+    els.docMeta.textContent = `${extUpper} • ${formatBytes(item.size)} • ${item.mimeType}`;
+    els.btnDocFav.textContent = isFavorite(item.id) ? "♥" : "♡";
+    els.btnDocFav.classList.toggle("active", isFavorite(item.id));
+    els.btnDocOpenTab.href = inlineUrl;
+    els.btnDocDownload.href = downloadUrl;
+    els.btnDocDownload.setAttribute("download", item.name);
+    els.btnDocFallbackDownload.href = downloadUrl;
+    els.btnDocFallbackDownload.setAttribute("download", item.name);
+
+    els.docPdfFrame.hidden = true;
+    els.docPdfFrame.src = "about:blank";
+    els.docTextPreview.hidden = true;
+    els.docTextPreview.textContent = "";
+    els.docFallbackCard.hidden = true;
+    els.docModal.hidden = false;
+
+    if (isPdf) {
+      els.docPdfFrame.hidden = false;
+      els.docPdfFrame.src = inlineUrl;
+    } else if (isText) {
+      els.docTextPreview.hidden = false;
+      els.docTextPreview.textContent = "Loading preview…";
+      try {
+        const res = await fetch(inlineUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        const maxLen = 256 * 1024;
+        els.docTextPreview.textContent = text.length > maxLen
+          ? `${text.slice(0, maxLen)}\n\n— Preview truncated at 256 KB. Click Download for the full file. —`
+          : text;
+      } catch (err) {
+        els.docTextPreview.textContent = `Could not load text preview (${err.message}). Click Download instead.`;
+      }
+    } else {
+      els.docFallbackBadge.className = `doc-ext-badge lg ${docBadgeClass(extUpper)}`;
+      els.docFallbackBadge.textContent = extUpper;
+      els.docFallbackName.textContent = item.name;
+      els.docFallbackInfo.textContent = `${extUpper} files (${formatBytes(item.size)}) cannot be previewed directly inside the browser. Click below to download and open it on your laptop.`;
+      els.docFallbackCard.hidden = false;
+    }
+  }
+
+  function closeDocumentModal() {
+    els.docModal.hidden = true;
+    els.docPdfFrame.src = "about:blank";
+    els.docTextPreview.textContent = "";
+    activeDocItem = null;
+  }
+
+  // Video Player
+  function openVideoModal(item) {
+    els.audioElement.pause();
+    els.videoErrorBanner.hidden = true;
+    els.videoSpinner.hidden = false;
+    els.videoTitle.textContent = item.name;
+    els.videoMeta.textContent = `${item.mimeType} • ${formatBytes(item.size)}${item.durationMs > 0 ? " • " + formatDuration(item.durationMs) : ""}`;
+    els.videoCounter.textContent = state.videoList.length > 1 ? `${state.videoIndex + 1} / ${state.videoList.length}` : "";
+    els.btnVideoFav.textContent = isFavorite(item.id) ? "♥" : "♡";
+    els.btnVideoFav.classList.toggle("active", isFavorite(item.id));
+    const url = buildMediaUrl(item.streamUrl);
+    els.btnVideoDownload.href = url;
+    els.btnVideoDownload.setAttribute("download", item.name);
+    els.videoModal.hidden = false;
+
+    const savedTime = Number(state.resumeMap[item.id] || 0);
+    els.videoElement.src = url;
+    els.videoElement.playbackRate = Number(els.videoSpeedSelect.value || 1);
+
+    els.videoElement.onwaiting = () => { els.videoSpinner.hidden = false; };
+    els.videoElement.onseeking = () => { els.videoSpinner.hidden = false; };
+    els.videoElement.oncanplay = () => { els.videoSpinner.hidden = true; };
+    els.videoElement.onplaying = () => { els.videoSpinner.hidden = true; };
+    els.videoElement.onseeked = () => { els.videoSpinner.hidden = true; };
+
+    els.videoElement.onloadedmetadata = () => {
+      if (savedTime > 5 && savedTime < els.videoElement.duration - 5) {
+        els.videoElement.currentTime = savedTime;
+        toast(`Resumed at ${formatDuration(savedTime * 1000)}`);
+      }
+      els.videoElement.play().catch(() => { els.videoSpinner.hidden = true; });
+    };
+
+    els.videoElement.ontimeupdate = () => {
+      if (els.videoElement.currentTime > 3) {
+        state.resumeMap[item.id] = Math.floor(els.videoElement.currentTime);
+        saveJson(STORAGE_KEYS.RESUME, state.resumeMap);
+      }
+    };
+
+    els.videoElement.onerror = () => {
+      els.videoSpinner.hidden = true;
+      els.videoErrorBanner.hidden = false;
+      els.videoErrorBanner.textContent =
+        `Unable to play "${item.name}". Your browser may not support this codec (${item.mimeType}) or the phone server became unreachable.`;
+    };
+
+    els.btnPrevVideo.disabled = state.videoIndex <= 0;
+    els.btnNextVideo.disabled = state.videoIndex < 0 || state.videoIndex >= state.videoList.length - 1;
+  }
+
+  function closeVideoModal() {
+    els.videoElement.pause();
+    els.videoElement.removeAttribute("src");
+    els.videoElement.load();
+    els.videoSpinner.hidden = true;
+    els.videoModal.hidden = true;
+  }
+
+  // Photo Viewer with Zoom, Pan, Wheel & Fullscreen
+  function applyPhotoTransform() {
+    if (state.photoZoom <= 1) {
+      state.photoPanX = 0;
+      state.photoPanY = 0;
+    }
+    els.photoElement.style.transform = `translate(${state.photoPanX}px, ${state.photoPanY}px) scale(${state.photoZoom})`;
+  }
+
+  function openPhotoModal(item) {
+    state.photoZoom = 1;
+    state.photoPanX = 0;
+    state.photoPanY = 0;
+    applyPhotoTransform();
+    els.photoTitle.textContent = item.name;
+    els.photoMeta.textContent = `${item.width && item.height ? `${item.width}×${item.height} • ` : ""}${formatBytes(item.size)} • ${item.mimeType}`;
+    els.photoCounter.textContent = state.photoList.length > 1 ? `${state.photoIndex + 1} / ${state.photoList.length}` : "";
+    els.btnPhotoFav.textContent = isFavorite(item.id) ? "♥" : "♡";
+    els.btnPhotoFav.classList.toggle("active", isFavorite(item.id));
+    const url = buildMediaUrl(item.streamUrl);
+    els.btnPhotoDownload.href = url;
+    els.btnPhotoDownload.setAttribute("download", item.name);
+    els.photoLoading.textContent = "Loading original…";
+    els.photoLoading.hidden = false;
+    els.photoModal.hidden = false;
+
+    els.photoElement.onload = () => { els.photoLoading.hidden = true; };
+    els.photoElement.onerror = () => {
+      els.photoLoading.hidden = false;
+      els.photoLoading.textContent = "Could not load original photo.";
+    };
+    els.photoElement.src = url;
+
+    els.btnPrevPhoto.disabled = state.photoIndex <= 0;
+    els.btnNextPhoto.disabled = state.photoIndex < 0 || state.photoIndex >= state.photoList.length - 1;
+  }
+
+  function closePhotoModal() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    els.photoModal.hidden = true;
+    els.photoElement.removeAttribute("src");
+  }
+
+  function adjustPhotoZoom(delta) {
+    state.photoZoom = Math.min(4, Math.max(0.5, Number((state.photoZoom + delta).toFixed(2))));
+    applyPhotoTransform();
+  }
+
+  // Music Player
+  function playAudioItem(item) {
+    els.musicDock.hidden = false;
+    els.musicTitle.textContent = item.name;
+    els.musicArtist.textContent = [item.artist, item.album].filter(Boolean).join(" • ") || item.mimeType;
+    els.btnMusicFav.textContent = isFavorite(item.id) ? "♥" : "♡";
+    els.btnMusicFav.classList.toggle("active", isFavorite(item.id));
+
+    els.musicArtFallback.hidden = false;
+    els.musicArtwork.hidden = true;
+    els.musicArtwork.onload = () => {
+      els.musicArtwork.hidden = false;
+      els.musicArtFallback.hidden = true;
+    };
+    els.musicArtwork.src = buildMediaUrl(item.thumbnailUrl);
+
+    els.audioElement.src = buildMediaUrl(item.streamUrl);
+    els.audioElement.volume = Number(els.musicVolume.value);
+    els.audioElement.play().then(() => { els.btnPlayPause.textContent = "❚❚"; }).catch(() => { els.btnPlayPause.textContent = "▶"; });
+
+    if ("mediaSession" in navigator) {
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: item.name,
+          artist: item.artist || "AirMedia Server",
+          album: item.album || ""
+        });
+      } catch {}
+    }
+    renderQueue();
+  }
+
+  function playNextTrack() {
+    if (state.audioQueue.length === 0) return;
+    if (state.repeatMode === "one") {
+      els.audioElement.currentTime = 0;
+      els.audioElement.play().catch(() => {});
+      return;
+    }
+    if (state.shuffle && state.audioQueue.length > 1) {
+      let next = state.audioIndex;
+      while (next === state.audioIndex) next = Math.floor(Math.random() * state.audioQueue.length);
+      state.audioIndex = next;
+    } else {
+      state.audioIndex += 1;
+      if (state.audioIndex >= state.audioQueue.length) {
+        if (state.repeatMode === "all") state.audioIndex = 0;
+        else return;
+      }
+    }
+    const track = state.audioQueue[state.audioIndex];
+    recordRecent(track);
+    playAudioItem(track);
+  }
+
+  function playPrevTrack() {
+    if (state.audioQueue.length === 0) return;
+    if (els.audioElement.currentTime > 4) { els.audioElement.currentTime = 0; return; }
+    state.audioIndex = (state.audioIndex - 1 + state.audioQueue.length) % state.audioQueue.length;
+    const track = state.audioQueue[state.audioIndex];
+    recordRecent(track);
+    playAudioItem(track);
+  }
+
+  function stopAudio() {
+    els.audioElement.pause();
+    els.audioElement.removeAttribute("src");
+    els.audioElement.load();
+    els.musicDock.hidden = true;
+    els.queueDrawer.hidden = true;
+  }
+
+  function renderQueue() {
+    els.queueCount.textContent = String(state.audioQueue.length);
+    els.queueList.textContent = "";
+    state.audioQueue.forEach((track, idx) => {
+      const row = document.createElement("div");
+      row.className = "queue-row";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `queue-item ${idx === state.audioIndex ? "active" : ""}`;
+      const title = document.createElement("div");
+      title.className = "queue-item-title";
+      title.textContent = track.name;
+      const sub = document.createElement("div");
+      sub.className = "queue-item-sub";
+      sub.textContent = [track.artist || "Unknown artist", formatDuration(track.durationMs)].join(" • ");
+      btn.appendChild(title);
+      btn.appendChild(sub);
+      btn.addEventListener("click", () => {
+        state.audioIndex = idx;
+        playAudioItem(track);
+      });
+
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "icon-btn sm";
+      rm.title = "Remove from queue";
+      rm.textContent = "×";
+      rm.addEventListener("click", () => {
+        state.audioQueue.splice(idx, 1);
+        if (idx < state.audioIndex) state.audioIndex--;
+        else if (idx === state.audioIndex && state.audioQueue.length > 0) {
+          state.audioIndex = Math.min(state.audioIndex, state.audioQueue.length - 1);
+          playAudioItem(state.audioQueue[state.audioIndex]);
+        } else if (state.audioQueue.length === 0) {
+          stopAudio();
+          return;
+        }
+        renderQueue();
+      });
+
+      row.appendChild(btn);
+      row.appendChild(rm);
+      els.queueList.appendChild(row);
+    });
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes <= 0) return "0 B";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+    return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  }
+
+  function formatDuration(ms) {
+    if (!ms || ms <= 0) return "0:00";
+    const totalSec = Math.floor(ms / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    return h > 0
+      ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+      : `${m}:${String(s).padStart(2, "0")}`;
+  }
+
+  // Events
+  els.btnMobileMenu.addEventListener("click", () => setSidebarOpen(!els.sidebar.classList.contains("open")));
+  els.sidebarBackdrop.addEventListener("click", () => setSidebarOpen(false));
+  els.navItems.forEach((btn) => btn.addEventListener("click", () => setSection(btn.dataset.section)));
+  els.filterPills.forEach((btn) => btn.addEventListener("click", () => setSection(btn.dataset.filter)));
+  document.querySelectorAll("[data-jump]").forEach((el) => {
+    el.addEventListener("click", () => setSection(el.dataset.jump));
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSection(el.dataset.jump); } });
+  });
+
+  els.btnSidebarDisconnect.addEventListener("click", disconnect);
+  els.btnSettingsDisconnect.addEventListener("click", disconnect);
+  els.serverUrlInput.addEventListener("input", () => updateMixedContentHint(els.serverUrlInput.value));
+
+  async function retryConnection() {
+    if (!state.sessionToken) { showConnectView(); return; }
+    try {
+      await testConnection(state.baseUrl);
+      setConnectionStatus("connected", "Connected");
+      toast("Connection restored", "ok");
+      await loadCurrentSection();
+    } catch (err) {
+      setConnectionStatus("error", "Unavailable");
+      toast(err.message, "err");
+    }
+  }
+  els.btnReconnect.addEventListener("click", retryConnection);
+  els.btnOfflineRetry.addEventListener("click", retryConnection);
+
+  els.btnTestConnection.addEventListener("click", async () => {
+    try {
+      const info = await testConnection(els.serverUrlInput.value);
+      setConnectionStatus("disconnected", "Reachable");
+      showConnectFeedback(`Reachable! Found AirMedia v${info.version} on ${info.deviceModel || "Android"}. Enter your 6-digit PIN to pair.`, true);
+    } catch (err) {
+      setConnectionStatus("error", "Unavailable");
+      showConnectFeedback(err.message, false);
+    }
+  });
+
+  els.btnLaunchDirect.addEventListener("click", () => {
+    launchDirectPlayer(els.serverUrlInput.value);
+  });
+
+  els.connectForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const url = els.serverUrlInput.value.trim();
+    const pin = els.pinInput.value.trim();
+    if (needsDirectLaunch(url) && !pin) {
+      launchDirectPlayer(url);
+      return;
+    }
+    if (!url || !pin) {
+      showConnectFeedback("Enter both the server URL and the 6-digit pairing PIN.", false);
+      return;
+    }
+    els.btnConnectSubmit.disabled = true;
+    try {
+      await pairWithServer(url, { pin });
+      els.pinInput.value = "";
+    } catch (err) {
+      setConnectionStatus("error", "Auth failed");
+      showConnectFeedback(err.message, false);
+    } finally {
+      els.btnConnectSubmit.disabled = false;
+    }
+  });
+
+  els.searchInput.addEventListener("input", () => {
+    clearTimeout(state.searchTimer);
+    state.searchTimer = setTimeout(() => {
+      state.searchQuery = els.searchInput.value;
+      if (state.section === "dashboard") setSection("all");
+      else { state.page = 1; loadCurrentSection(); }
+    }, 250);
+  });
+
+  els.sortSelect.addEventListener("change", () => { state.sort = els.sortSelect.value; state.page = 1; loadCurrentSection(); });
+  els.btnSortOrder.addEventListener("click", () => {
+    state.order = state.order === "desc" ? "asc" : "desc";
+    els.btnSortOrder.textContent = state.order === "desc" ? "Desc ↓" : "Asc ↑";
+    state.page = 1;
+    loadCurrentSection();
+  });
+  els.btnRefreshLibrary.addEventListener("click", () => loadCurrentSection());
+  els.btnPrevPage.addEventListener("click", () => { if (state.page > 1) { state.page--; loadCurrentSection(); } });
+  els.btnNextPage.addEventListener("click", () => { if (state.page < state.totalPages) { state.page++; loadCurrentSection(); } });
+
+  els.btnSettingsTest.addEventListener("click", async () => {
+    try {
+      const info = await testConnection(els.settingsServerUrl.value);
+      toast(`Server reachable (${info.deviceModel || "Android"})`, "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    }
+  });
+
+  els.btnSettingsSaveUrl.addEventListener("click", () => {
+    const url = normalizeBaseUrl(els.settingsServerUrl.value);
+    if (!url || !isSafeHttpUrl(url)) { toast("Enter a valid http:// or https:// URL", "err"); return; }
+    localStorage.setItem(STORAGE_KEYS.SERVER_URL, url);
+    state.baseUrl = url;
+    clearSession();
+    showConnectView("Server address updated. Enter the PIN or scan the new QR code to pair.");
+  });
+
+  els.btnClearHistory.addEventListener("click", () => {
+    state.recent = [];
+    state.resumeMap = {};
+    saveJson(STORAGE_KEYS.RECENT, []);
+    saveJson(STORAGE_KEYS.RESUME, {});
+    toast("Recently played history cleared", "ok");
+  });
+
+  els.btnClearFavorites.addEventListener("click", () => {
+    state.favorites = [];
+    saveJson(STORAGE_KEYS.FAVORITES, []);
+    toast("Favorites cleared", "ok");
+  });
+
+  // Video Controls
+  els.btnCloseVideo.addEventListener("click", closeVideoModal);
+  els.videoStage.addEventListener("dblclick", () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (els.videoElement.requestFullscreen) els.videoElement.requestFullscreen().catch(() => {});
+  });
+  els.btnVideoFav.addEventListener("click", () => {
+    const item = state.videoList[state.videoIndex];
+    if (!item) return;
+    const active = toggleFavorite(item);
+    els.btnVideoFav.textContent = active ? "♥" : "♡";
+    els.btnVideoFav.classList.toggle("active", active);
+  });
+  els.btnPrevVideo.addEventListener("click", () => {
+    if (state.videoIndex > 0) { state.videoIndex--; openVideoModal(state.videoList[state.videoIndex]); }
+  });
+  els.btnNextVideo.addEventListener("click", () => {
+    if (state.videoIndex < state.videoList.length - 1) { state.videoIndex++; openVideoModal(state.videoList[state.videoIndex]); }
+  });
+  els.videoSpeedSelect.addEventListener("change", () => { els.videoElement.playbackRate = Number(els.videoSpeedSelect.value || 1); });
+  els.btnVideoPip.addEventListener("click", async () => {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (els.videoElement.requestPictureInPicture) await els.videoElement.requestPictureInPicture();
+      else toast("Picture-in-Picture is not supported in this browser");
+    } catch { toast("Unable to enter Picture-in-Picture"); }
+  });
+  els.btnVideoFullscreen.addEventListener("click", () => {
+    if (els.videoElement.requestFullscreen) els.videoElement.requestFullscreen().catch(() => {});
+  });
+
+  // Photo Controls (Zoom, Pan, Wheel, Fullscreen)
+  els.btnClosePhoto.addEventListener("click", closePhotoModal);
+  els.btnPhotoFav.addEventListener("click", () => {
+    const item = state.photoList[state.photoIndex];
+    if (!item) return;
+    const active = toggleFavorite(item);
+    els.btnPhotoFav.textContent = active ? "♥" : "♡";
+    els.btnPhotoFav.classList.toggle("active", active);
+  });
+  els.btnZoomIn.addEventListener("click", () => adjustPhotoZoom(0.35));
+  els.btnZoomOut.addEventListener("click", () => adjustPhotoZoom(-0.35));
+  els.btnZoomReset.addEventListener("click", () => { state.photoZoom = 1; applyPhotoTransform(); });
+  els.btnPhotoFullscreen.addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (els.photoModalCard.requestFullscreen) els.photoModalCard.requestFullscreen().catch(() => {});
+  });
+  els.btnPrevPhoto.addEventListener("click", () => {
+    if (state.photoIndex > 0) { state.photoIndex--; openPhotoModal(state.photoList[state.photoIndex]); }
+  });
+  els.btnNextPhoto.addEventListener("click", () => {
+    if (state.photoIndex < state.photoList.length - 1) { state.photoIndex++; openPhotoModal(state.photoList[state.photoIndex]); }
+  });
+  els.photoFrame.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    adjustPhotoZoom(e.deltaY < 0 ? 0.2 : -0.2);
+  }, { passive: false });
+  els.photoFrame.addEventListener("dblclick", () => {
+    state.photoZoom = state.photoZoom > 1 ? 1 : 2;
+    applyPhotoTransform();
+  });
+  els.photoFrame.addEventListener("pointerdown", (e) => {
+    if (state.photoZoom <= 1) return;
+    state.photoDragging = true;
+    state.photoDragStartX = e.clientX - state.photoPanX;
+    state.photoDragStartY = e.clientY - state.photoPanY;
+    els.photoFrame.classList.add("dragging");
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!state.photoDragging) return;
+    state.photoPanX = e.clientX - state.photoDragStartX;
+    state.photoPanY = e.clientY - state.photoDragStartY;
+    applyPhotoTransform();
+  });
+  window.addEventListener("pointerup", () => {
+    state.photoDragging = false;
+    els.photoFrame.classList.remove("dragging");
+  });
+
+  // Music Controls
+  els.btnPlayPause.addEventListener("click", () => {
+    if (els.audioElement.paused) els.audioElement.play().catch(() => {});
+    else els.audioElement.pause();
+  });
+  els.musicArtwork.addEventListener("click", () => { els.queueDrawer.hidden = !els.queueDrawer.hidden; });
+  els.audioElement.addEventListener("play", () => { els.btnPlayPause.textContent = "❚❚"; });
+  els.audioElement.addEventListener("pause", () => { els.btnPlayPause.textContent = "▶"; });
+  els.audioElement.addEventListener("ended", playNextTrack);
+  els.audioElement.addEventListener("timeupdate", () => {
+    const cur = els.audioElement.currentTime || 0;
+    const dur = els.audioElement.duration || 0;
+    els.musicCurrentTime.textContent = formatDuration(cur * 1000);
+    els.musicDuration.textContent = formatDuration(dur * 1000);
+    if (dur > 0) els.musicSeek.value = String((cur / dur) * 100);
+  });
+  els.musicSeek.addEventListener("input", () => {
+    const dur = els.audioElement.duration || 0;
+    if (dur > 0) els.audioElement.currentTime = (Number(els.musicSeek.value) / 100) * dur;
+  });
+  els.musicVolume.addEventListener("input", () => {
+    els.audioElement.volume = Number(els.musicVolume.value);
+    els.audioElement.muted = false;
+  });
+  els.btnMuteAudio.addEventListener("click", () => {
+    els.audioElement.muted = !els.audioElement.muted;
+    els.btnMuteAudio.textContent = els.audioElement.muted ? "🔇" : "🔊";
+  });
+  els.btnNextTrack.addEventListener("click", playNextTrack);
+  els.btnPrevTrack.addEventListener("click", playPrevTrack);
+  els.btnShuffle.addEventListener("click", () => {
+    state.shuffle = !state.shuffle;
+    els.btnShuffle.classList.toggle("active", state.shuffle);
+    toast(state.shuffle ? "Shuffle enabled" : "Shuffle disabled");
+  });
+  els.btnRepeat.addEventListener("click", () => {
+    state.repeatMode = state.repeatMode === "off" ? "all" : state.repeatMode === "all" ? "one" : "off";
+    els.btnRepeat.classList.toggle("active", state.repeatMode !== "off");
+    els.btnRepeat.textContent = state.repeatMode === "one" ? "↻1" : "↻";
+    toast(`Repeat: ${state.repeatMode}`);
+  });
+  els.btnMusicFav.addEventListener("click", () => {
+    const track = state.audioQueue[state.audioIndex];
+    if (!track) return;
+    const active = toggleFavorite(track);
+    els.btnMusicFav.textContent = active ? "♥" : "♡";
+    els.btnMusicFav.classList.toggle("active", active);
+  });
+  els.btnToggleQueue.addEventListener("click", () => { els.queueDrawer.hidden = !els.queueDrawer.hidden; });
+  els.btnCloseQueue.addEventListener("click", () => { els.queueDrawer.hidden = true; });
+  els.btnClearQueue.addEventListener("click", () => { state.audioQueue = []; stopAudio(); toast("Queue cleared"); });
+  els.btnCloseMusic.addEventListener("click", stopAudio);
+
+  // Document Modal Controls
+  els.btnCloseDoc.addEventListener("click", closeDocumentModal);
+  els.btnDocFav.addEventListener("click", () => {
+    if (!activeDocItem) return;
+    const active = toggleFavorite(activeDocItem);
+    els.btnDocFav.textContent = active ? "♥" : "♡";
+    els.btnDocFav.classList.toggle("active", active);
+  });
+
+  // Global Keyboard Shortcuts
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+
+    if (!els.docModal.hidden) {
+      if (e.key === "Escape") closeDocumentModal();
+      return;
+    }
+
+    if (!els.videoModal.hidden) {
+      if (e.key === "Escape") closeVideoModal();
+      else if (e.key === " ") {
+        e.preventDefault();
+        if (els.videoElement.paused) els.videoElement.play().catch(() => {});
+        else els.videoElement.pause();
+      } else if (e.key === "ArrowRight") els.videoElement.currentTime += 10;
+      else if (e.key === "ArrowLeft") els.videoElement.currentTime = Math.max(0, els.videoElement.currentTime - 10);
+      else if (e.key === "ArrowUp") { e.preventDefault(); els.videoElement.volume = Math.min(1, els.videoElement.volume + 0.1); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); els.videoElement.volume = Math.max(0, els.videoElement.volume - 0.1); }
+      else if (e.key.toLowerCase() === "f" && els.videoElement.requestFullscreen) els.videoElement.requestFullscreen().catch(() => {});
+      else if (e.key.toLowerCase() === "m") els.videoElement.muted = !els.videoElement.muted;
+      return;
+    }
+
+    if (!els.photoModal.hidden) {
+      if (e.key === "Escape") closePhotoModal();
+      else if (e.key === "ArrowRight" && state.photoIndex < state.photoList.length - 1) { state.photoIndex++; openPhotoModal(state.photoList[state.photoIndex]); }
+      else if (e.key === "ArrowLeft" && state.photoIndex > 0) { state.photoIndex--; openPhotoModal(state.photoList[state.photoIndex]); }
+      else if (e.key.toLowerCase() === "f" && els.photoModalCard.requestFullscreen) els.photoModalCard.requestFullscreen().catch(() => {});
+      else if (e.key === "+" || e.key === "=") adjustPhotoZoom(0.35);
+      else if (e.key === "-") adjustPhotoZoom(-0.35);
+      return;
+    }
+
+    if (!els.musicDock.hidden && e.key === " ") {
+      e.preventDefault();
+      if (els.audioElement.paused) els.audioElement.play().catch(() => {});
+      else els.audioElement.pause();
+    } else if (!els.musicDock.hidden && e.key.toLowerCase() === "m") {
+      els.audioElement.muted = !els.audioElement.muted;
+      els.btnMuteAudio.textContent = els.audioElement.muted ? "🔇" : "🔊";
+    }
+  });
+
+  // Boot & QR Hash Auto-Pair
+  async function init() {
+    state.baseUrl = detectInitialServerUrl();
+    els.serverUrlInput.value = state.baseUrl;
+    updateMixedContentHint(state.baseUrl);
+
+    const hash = location.hash || "";
+    if (hash.startsWith("#pair=")) {
+      const qrToken = decodeURIComponent(hash.slice(6));
+      history.replaceState(null, "", location.pathname + location.search);
+      const targetUrl = state.baseUrl || location.origin;
+      // On HTTPS / file:// launcher origins, hand off QR pairing straight to the phone's LAN player.
+      if (isExternalHostPage() && isPrivateOrLocalHttpUrl(targetUrl)) {
+        launchDirectPlayer(targetUrl, qrToken);
+        return;
+      }
+      try {
+        await pairWithServer(targetUrl, { token: qrToken });
+        return;
+      } catch (err) {
+        showConnectView(`QR pairing failed: ${err.message}. Enter the 6-digit PIN manually.`);
+        return;
+      }
+    }
+
+    showConnectView();
+  }
+
+  init();
+})();
+
+</script>
+</body>
+</html>

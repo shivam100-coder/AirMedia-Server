@@ -2,6 +2,8 @@ package com.example.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -75,12 +77,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             prefs.configFlow.collect { config ->
+                val foldersChanged = ServerRuntimeHolder.latestConfig.documentFolderUris != config.documentFolderUris
                 ServerRuntimeHolder.latestConfig = config
                 val shouldAutoStart = config.autoStartOnLaunch && !_uiState.value.hasAttemptedAutoStart
                 _uiState.update { it.copy(config = config, hasAttemptedAutoStart = true) }
+                if (foldersChanged) {
+                    refreshMediaLibrary()
+                }
                 if (shouldAutoStart &&
                     _uiState.value.serverStatus is ServerRuntimeStatus.Stopped &&
-                    mediaRepo.hasAnyMediaAccess() &&
+                    (mediaRepo.hasAnyMediaAccess() || config.documentFolderUris.isNotEmpty()) &&
                     networkMonitor.refresh().ipv4Address != null
                 ) {
                     MediaServerService.start(appContext)
@@ -115,7 +121,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        if (permState != PermissionState.DENIED) {
+        if (permState != PermissionState.DENIED || ServerRuntimeHolder.latestConfig.documentFolderUris.isNotEmpty()) {
             refreshMediaLibrary()
         }
     }
@@ -152,7 +158,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startServer() {
         refreshSystemSnapshot()
-        if (!mediaRepo.hasAnyMediaAccess()) {
+        if (!mediaRepo.hasAnyMediaAccess() && ServerRuntimeHolder.latestConfig.documentFolderUris.isEmpty()) {
             ServerRuntimeHolder.updateStatus(ServerRuntimeStatus.PermissionRequired)
             return
         }
@@ -212,6 +218,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateAllowGitHubPages(allowed: Boolean) {
         viewModelScope.launch {
             prefs.updateAllowGitHubPages(allowed)
+        }
+    }
+
+    fun addDocumentFolder(treeUri: Uri) {
+        try {
+            appContext.contentResolver.takePersistableUriPermission(
+                treeUri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: SecurityException) {
+            // Some providers may not support persistable flags; still store for current access if readable
+        }
+        viewModelScope.launch {
+            prefs.addDocumentFolderUri(treeUri.toString())
+        }
+    }
+
+    fun removeDocumentFolder(uriString: String) {
+        try {
+            appContext.contentResolver.releasePersistableUriPermission(
+                Uri.parse(uriString),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        } catch (_: Exception) {
+            // Ignore if permission was already revoked externally
+        }
+        viewModelScope.launch {
+            prefs.removeDocumentFolderUri(uriString)
         }
     }
 

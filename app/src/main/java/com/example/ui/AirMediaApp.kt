@@ -114,6 +114,15 @@ fun AirMediaApp(
         }
     }
 
+    val documentFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            viewModel.addDocumentFolder(treeUri)
+            scope.launch { snackbarHostState.showSnackbar("Document folder added") }
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -279,7 +288,12 @@ fun AirMediaApp(
                                 uiState = uiState,
                                 onSelectCategory = { viewModel.selectMediaCategory(it) },
                                 onRefresh = { viewModel.refreshMediaLibrary() },
-                                onRequestPermissions = ::requestPermissionsFlow
+                                onRequestPermissions = ::requestPermissionsFlow,
+                                onAddDocumentFolder = { documentFolderLauncher.launch(null) },
+                                onRemoveDocumentFolder = { uriStr ->
+                                    viewModel.removeDocumentFolder(uriStr)
+                                    showMessage("Document folder removed")
+                                }
                             )
                             AppDestination.SETTINGS -> SettingsScreen(
                                 uiState = uiState,

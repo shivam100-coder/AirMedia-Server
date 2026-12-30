@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.ServerConfig
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,7 @@ class ServerPreferences(private val context: Context) {
         val TOKEN_EXPIRY_HOURS = intPreferencesKey("token_expiry_hours")
         val ALLOWED_CORS_ORIGINS = stringPreferencesKey("allowed_cors_origins")
         val ALLOW_GITHUB_PAGES = booleanPreferencesKey("allow_github_pages")
+        val DOCUMENT_FOLDER_URIS = stringSetPreferencesKey("document_folder_uris")
     }
 
     val configFlow: Flow<ServerConfig> = context.airMediaDataStore.data
@@ -43,7 +45,8 @@ class ServerPreferences(private val context: Context) {
                 autoStartOnLaunch = prefs[Keys.AUTO_START] ?: false,
                 tokenExpiryHours = prefs[Keys.TOKEN_EXPIRY_HOURS] ?: 24,
                 allowedCorsOrigins = prefs[Keys.ALLOWED_CORS_ORIGINS] ?: "",
-                allowGitHubPagesWildcard = prefs[Keys.ALLOW_GITHUB_PAGES] ?: true
+                allowGitHubPagesWildcard = prefs[Keys.ALLOW_GITHUB_PAGES] ?: true,
+                documentFolderUris = prefs[Keys.DOCUMENT_FOLDER_URIS] ?: emptySet()
             )
         }
 
@@ -68,5 +71,21 @@ class ServerPreferences(private val context: Context) {
 
     suspend fun updateAllowGitHubPages(allowed: Boolean) {
         context.airMediaDataStore.edit { it[Keys.ALLOW_GITHUB_PAGES] = allowed }
+    }
+
+    suspend fun addDocumentFolderUri(uriString: String) {
+        val cleaned = uriString.trim()
+        if (cleaned.isEmpty()) return
+        context.airMediaDataStore.edit { prefs ->
+            val current = prefs[Keys.DOCUMENT_FOLDER_URIS] ?: emptySet()
+            prefs[Keys.DOCUMENT_FOLDER_URIS] = current + cleaned
+        }
+    }
+
+    suspend fun removeDocumentFolderUri(uriString: String) {
+        context.airMediaDataStore.edit { prefs ->
+            val current = prefs[Keys.DOCUMENT_FOLDER_URIS] ?: emptySet()
+            prefs[Keys.DOCUMENT_FOLDER_URIS] = current - uriString
+        }
     }
 }

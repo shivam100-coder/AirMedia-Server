@@ -31,7 +31,10 @@ object ServerRuntimeHolder {
 
     fun getMediaRepository(context: Context): MediaRepository {
         return mediaRepository ?: synchronized(this) {
-            mediaRepository ?: MediaRepository(context.applicationContext).also { mediaRepository = it }
+            mediaRepository ?: MediaRepository(
+                context = context.applicationContext,
+                documentFoldersProvider = { latestConfig.documentFolderUris }
+            ).also { mediaRepository = it }
         }
     }
 

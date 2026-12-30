@@ -355,6 +355,7 @@ class LocalMediaHttpServer(
             put("totalVideos", stats.videoCount)
             put("totalImages", stats.imageCount)
             put("totalAudio", stats.audioCount)
+            put("totalDocuments", stats.documentCount)
             put("totalMedia", stats.totalCount)
             put("lastRefreshedMs", stats.lastRefreshedMs)
         }
@@ -369,7 +370,7 @@ class LocalMediaHttpServer(
             MediaCategory.fromApi(typeParam) ?: run {
                 writeJson(
                     out, 400, "Bad Request",
-                    errorJson("INVALID_TYPE", "Supported types are video, image, audio, or all."),
+                    errorJson("INVALID_TYPE", "Supported types are video, image, audio, document, or all."),
                     origin, isHead
                 )
                 return
@@ -483,6 +484,10 @@ class LocalMediaHttpServer(
             }
 
             val contentLength = if (totalLength == 0L) 0L else (endByte - startByte + 1L)
+            val forceDownload = req.queryParams["download"] == "1" ||
+                req.queryParams["download"].equals("true", ignoreCase = true)
+            val isInlineSafeDoc = opened.mimeType == "application/pdf" ||
+                opened.mimeType.startsWith("text/plain")
             val headers = buildString {
                 append("HTTP/1.1 $statusCode $reason\r\n")
                 append("Content-Type: ${sanitizeHeaderValue(opened.mimeType)}\r\n")
@@ -490,6 +495,11 @@ class LocalMediaHttpServer(
                 append("Content-Length: $contentLength\r\n")
                 if (statusCode == 206) {
                     append("Content-Range: bytes $startByte-$endByte/$totalLength\r\n")
+                }
+                if (forceDownload || (opened.isDocument && !isInlineSafeDoc)) {
+                    append("Content-Disposition: attachment; filename=\"${sanitizeFilename(opened.displayName)}\"\r\n")
+                } else if (opened.isDocument && isInlineSafeDoc) {
+                    append("Content-Disposition: inline; filename=\"${sanitizeFilename(opened.displayName)}\"\r\n")
                 }
                 append("Cache-Control: private, no-transform\r\n")
                 append("X-Content-Type-Options: nosniff\r\n")
@@ -718,6 +728,7 @@ class LocalMediaHttpServer(
         put("dateAdded", item.dateAddedSec)
         put("artist", item.artist ?: JSONObject.NULL)
         put("album", item.album ?: JSONObject.NULL)
+        put("extension", item.extension ?: JSONObject.NULL)
         put("detailUrl", item.apiUrl)
         put("thumbnailUrl", item.thumbnailUrl)
         put("streamUrl", item.streamUrl)
@@ -758,6 +769,12 @@ class LocalMediaHttpServer(
 
     private fun sanitizeHeaderValue(value: String): String =
         value.replace("\r", "").replace("\n", "").trim()
+
+    private fun sanitizeFilename(name: String): String =
+        name.replace(Regex("[^A-Za-z0-9._()\\- ]"), "_")
+            .trim()
+            .take(120)
+            .ifBlank { "file" }
 
     private fun staticMimeType(fileName: String): String = when {
         fileName.endsWith(".html", ignoreCase = true) -> "text/html; charset=utf-8"

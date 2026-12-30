@@ -20,6 +20,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AudioFile
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Movie
@@ -33,9 +36,11 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import android.net.Uri
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,6 +69,8 @@ fun MediaLibraryScreen(
     onSelectCategory: (MediaCategory?) -> Unit,
     onRefresh: () -> Unit,
     onRequestPermissions: () -> Unit,
+    onAddDocumentFolder: () -> Unit,
+    onRemoveDocumentFolder: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -96,7 +103,16 @@ fun MediaLibraryScreen(
                 )
             }
 
-            if (uiState.permissionState == PermissionState.DENIED) {
+            item {
+                DocumentFoldersCard(
+                    folderUris = uiState.config.documentFolderUris,
+                    docCount = uiState.mediaStats.documentCount,
+                    onAddFolder = onAddDocumentFolder,
+                    onRemoveFolder = onRemoveDocumentFolder
+                )
+            }
+
+            if (uiState.permissionState == PermissionState.DENIED && uiState.config.documentFolderUris.isEmpty()) {
                 item {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
@@ -121,7 +137,7 @@ fun MediaLibraryScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Grant Photos, Videos, and Audio permission to preview your library counts and stream items to your laptop.",
+                                text = "Grant Photos, Videos, and Audio permission to preview your library counts, or add a Documents folder above to share PDFs and files.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -143,28 +159,41 @@ fun MediaLibraryScreen(
                 }
             } else {
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MetricTile(
-                            label = "Videos",
-                            value = uiState.mediaStats.videoCount.toString(),
-                            icon = Icons.Outlined.Movie,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "Photos",
-                            value = uiState.mediaStats.imageCount.toString(),
-                            icon = Icons.Outlined.Image,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            label = "Music",
-                            value = uiState.mediaStats.audioCount.toString(),
-                            icon = Icons.Outlined.AudioFile,
-                            modifier = Modifier.weight(1f)
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MetricTile(
+                                label = "Videos",
+                                value = uiState.mediaStats.videoCount.toString(),
+                                icon = Icons.Outlined.Movie,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                label = "Photos",
+                                value = uiState.mediaStats.imageCount.toString(),
+                                icon = Icons.Outlined.Image,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MetricTile(
+                                label = "Music",
+                                value = uiState.mediaStats.audioCount.toString(),
+                                icon = Icons.Outlined.AudioFile,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                label = "Docs",
+                                value = uiState.mediaStats.documentCount.toString(),
+                                icon = Icons.Outlined.Description,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
@@ -203,6 +232,14 @@ fun MediaLibraryScreen(
                                 selected = uiState.selectedMediaCategory == MediaCategory.AUDIO,
                                 onClick = { onSelectCategory(MediaCategory.AUDIO) },
                                 tag = "filter_audio"
+                            )
+                        }
+                        item {
+                            CategoryChip(
+                                label = "Docs (${uiState.mediaStats.documentCount})",
+                                selected = uiState.selectedMediaCategory == MediaCategory.DOCUMENT,
+                                onClick = { onSelectCategory(MediaCategory.DOCUMENT) },
+                                tag = "filter_document"
                             )
                         }
                     }
@@ -300,14 +337,140 @@ private fun CategoryChip(
 }
 
 @Composable
+private fun DocumentFoldersCard(
+    folderUris: Set<String>,
+    docCount: Int,
+    onAddFolder: () -> Unit,
+    onRemoveFolder: (String) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = ObsidianSurface,
+        border = BorderStroke(1.dp, ObsidianBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Documents & PDFs",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = if (folderUris.isEmpty()) {
+                            "Pick Download or Documents folder to share PDFs, DOCX, XLSX, TXT, ZIP & more"
+                        } else {
+                            "${folderUris.size} folder(s) selected • $docCount file(s) indexed"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            OutlinedButton(
+                onClick = onAddFolder,
+                border = BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.55f)),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("add_document_folder_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CreateNewFolder,
+                    contentDescription = null,
+                    tint = CyanPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+                Text(
+                    text = if (folderUris.isEmpty()) "Select Documents Folder" else "Add Another Folder",
+                    color = CyanBright
+                )
+            }
+
+            if (folderUris.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    folderUris.sorted().forEach { uriStr ->
+                        val label = friendlyFolderLabel(uriStr)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = ObsidianSurfaceHigh,
+                            border = BorderStroke(1.dp, ObsidianBorder),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.FolderOpen,
+                                    contentDescription = null,
+                                    tint = CyanPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                IconButton(
+                                    onClick = { onRemoveFolder(uriStr) },
+                                    modifier = Modifier.testTag("remove_doc_folder_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = "Remove $label",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun friendlyFolderLabel(uriStr: String): String {
+    return try {
+        val decoded = Uri.decode(uriStr)
+        val afterTree = decoded.substringAfter("/tree/", decoded)
+        afterTree.substringAfterLast(':').ifBlank { afterTree }.trimEnd('/')
+    } catch (_: Exception) {
+        "Selected Folder"
+    }
+}
+
+@Composable
 private fun MediaPreviewRow(item: MediaItem) {
     val icon = when (item.category) {
         MediaCategory.VIDEO -> Icons.Outlined.Movie
         MediaCategory.IMAGE -> Icons.Outlined.Image
         MediaCategory.AUDIO -> Icons.Outlined.AudioFile
+        MediaCategory.DOCUMENT -> Icons.Outlined.Description
     }
     val metaLine = buildString {
-        append(item.category.apiValue.uppercase())
+        if (item.category == MediaCategory.DOCUMENT) {
+            append(item.extension?.uppercase() ?: "DOC")
+        } else {
+            append(item.category.apiValue.uppercase())
+        }
         append(" • ")
         append(FormatUtils.formatBytes(item.sizeBytes))
         if (item.durationMs > 0L) {

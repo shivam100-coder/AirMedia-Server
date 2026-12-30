@@ -3,13 +3,15 @@ package com.example.model
 enum class MediaCategory(val apiValue: String, val label: String) {
     VIDEO("video", "Videos"),
     IMAGE("image", "Photos"),
-    AUDIO("audio", "Music");
+    AUDIO("audio", "Music"),
+    DOCUMENT("document", "Docs");
 
     companion object {
         fun fromApi(value: String?): MediaCategory? = when (value?.lowercase()) {
             "video" -> VIDEO
             "image", "photo" -> IMAGE
             "audio", "music" -> AUDIO
+            "document", "doc", "docs", "pdf" -> DOCUMENT
             else -> null
         }
     }
@@ -26,7 +28,8 @@ data class MediaItem(
     val height: Int = 0,
     val dateAddedSec: Long = 0L,
     val artist: String? = null,
-    val album: String? = null
+    val album: String? = null,
+    val extension: String? = null
 ) {
     val apiUrl: String get() = "/api/media/$id"
     val thumbnailUrl: String get() = "/api/thumbnail/$id"
@@ -51,9 +54,10 @@ data class MediaStats(
     val videoCount: Int = 0,
     val imageCount: Int = 0,
     val audioCount: Int = 0,
+    val documentCount: Int = 0,
     val lastRefreshedMs: Long = 0L
 ) {
-    val totalCount: Int get() = videoCount + imageCount + audioCount
+    val totalCount: Int get() = videoCount + imageCount + audioCount + documentCount
 }
 
 data class PairedClientInfo(
@@ -93,7 +97,8 @@ data class ServerConfig(
     val autoStartOnLaunch: Boolean = false,
     val tokenExpiryHours: Int = 24,
     val allowedCorsOrigins: String = "",
-    val allowGitHubPagesWildcard: Boolean = true
+    val allowGitHubPagesWildcard: Boolean = true,
+    val documentFolderUris: Set<String> = emptySet()
 ) {
     companion object {
         const val DEFAULT_PORT = 8765

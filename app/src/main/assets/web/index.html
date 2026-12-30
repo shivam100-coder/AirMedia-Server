@@ -45,6 +45,9 @@
         <button type="button" class="nav-item" data-section="audio">
           <span class="nav-icon">&#9835;</span> Music
         </button>
+        <button type="button" class="nav-item" data-section="document">
+          <span class="nav-icon">&#128196;</span> Documents
+        </button>
         <div class="nav-divider"></div>
         <button type="button" class="nav-item" data-section="favorites">
           <span class="nav-icon">&#9829;</span> Favorites
@@ -190,6 +193,7 @@
             <button type="button" class="pill-btn" data-filter="video">Videos</button>
             <button type="button" class="pill-btn" data-filter="image">Photos</button>
             <button type="button" class="pill-btn" data-filter="audio">Music</button>
+            <button type="button" class="pill-btn" data-filter="document">Docs</button>
           </div>
 
           <!-- Dashboard Panels -->
@@ -206,6 +210,10 @@
               <div class="stat-card" data-jump="audio" role="button" tabindex="0">
                 <div class="stat-label">Music Tracks</div>
                 <div class="stat-value" id="statAudio">—</div>
+              </div>
+              <div class="stat-card" data-jump="document" role="button" tabindex="0">
+                <div class="stat-label">Documents</div>
+                <div class="stat-value" id="statDocs">—</div>
               </div>
               <div class="stat-card" data-jump="settings" role="button" tabindex="0">
                 <div class="stat-label">Connection</div>
@@ -354,6 +362,34 @@
           <div class="photo-loading" id="photoLoading">Loading original…</div>
         </div>
         <button type="button" class="stage-nav right" id="btnNextPhoto" aria-label="Next photo">&#8250;</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Document / PDF Viewer Modal -->
+  <div class="modal-overlay" id="docModal" hidden>
+    <div class="doc-modal-card">
+      <div class="modal-header">
+        <div class="modal-title-wrap">
+          <h3 id="docTitle">Document</h3>
+          <div class="meta-line" id="docMeta">—</div>
+        </div>
+        <div class="modal-header-actions">
+          <button type="button" class="icon-btn" id="btnDocFav" title="Toggle Favorite">&#9825;</button>
+          <a class="icon-btn" id="btnDocOpenTab" target="_blank" rel="noopener noreferrer" title="Open in new tab" aria-label="Open in new tab">&#8599;</a>
+          <a class="btn btn-primary btn-sm" id="btnDocDownload" download>Download</a>
+          <button type="button" class="icon-btn" id="btnCloseDoc" aria-label="Close document viewer">&#10005;</button>
+        </div>
+      </div>
+      <div class="doc-stage" id="docStage">
+        <iframe id="docPdfFrame" title="PDF preview" hidden></iframe>
+        <pre id="docTextPreview" class="doc-text-preview" hidden></pre>
+        <div id="docFallbackCard" class="doc-fallback-card" hidden>
+          <div class="doc-ext-badge lg" id="docFallbackBadge">FILE</div>
+          <h4 id="docFallbackName">Document</h4>
+          <p id="docFallbackInfo">This file type cannot be previewed directly in the browser. Download it to open on your laptop.</p>
+          <a class="btn btn-primary" id="btnDocFallbackDownload" download>Download File</a>
+        </div>
       </div>
     </div>
   </div>
