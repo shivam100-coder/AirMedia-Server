@@ -1,0 +1,6 @@
+{
+  "name": "AirMedia Server",
+  "description": "Wireless personal media server for Android with direct Wi-Fi HTTP range streaming, QR/PIN pairing, and a responsive laptop web player.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
