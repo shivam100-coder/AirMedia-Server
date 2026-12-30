@@ -8,8 +8,7 @@
     RESUME: "airmedia.resumePositions"
   };
 
-  // Security note: sessionToken and mediaTicket live strictly in JS memory,
-  // never persisted in ordinary localStorage.
+  // Security: sessionToken & mediaTicket stay strictly in JS memory, never in localStorage.
   const state = {
     baseUrl: "",
     sessionToken: null,
@@ -30,6 +29,11 @@
     photoList: [],
     photoIndex: -1,
     photoZoom: 1,
+    photoPanX: 0,
+    photoPanY: 0,
+    photoDragging: false,
+    photoDragStartX: 0,
+    photoDragStartY: 0,
     audioQueue: [],
     audioIndex: -1,
     shuffle: false,
@@ -42,8 +46,11 @@
 
   const els = {
     sidebar: document.getElementById("sidebar"),
+    sidebarBackdrop: document.getElementById("sidebarBackdrop"),
     btnMobileMenu: document.getElementById("btnMobileMenu"),
     navItems: Array.from(document.querySelectorAll(".nav-item")),
+    filterPills: Array.from(document.querySelectorAll(".pill-btn")),
+    quickFilterPills: document.getElementById("quickFilterPills"),
     searchInput: document.getElementById("searchInput"),
     sidebarStatusDot: document.getElementById("sidebarStatusDot"),
     sidebarStatusText: document.getElementById("sidebarStatusText"),
@@ -51,8 +58,12 @@
     topStatusDot: document.getElementById("topStatusDot"),
     topStatusText: document.getElementById("topStatusText"),
     btnReconnect: document.getElementById("btnReconnect"),
+    offlineBanner: document.getElementById("offlineBanner"),
+    btnOfflineRetry: document.getElementById("btnOfflineRetry"),
 
     connectView: document.getElementById("connectView"),
+    mixedContentAlert: document.getElementById("mixedContentAlert"),
+    directPhoneLink: document.getElementById("directPhoneLink"),
     connectForm: document.getElementById("connectForm"),
     serverUrlInput: document.getElementById("serverUrlInput"),
     pinInput: document.getElementById("pinInput"),
@@ -93,10 +104,14 @@
     btnClearFavorites: document.getElementById("btnClearFavorites"),
 
     videoModal: document.getElementById("videoModal"),
+    videoStage: document.getElementById("videoStage"),
     videoTitle: document.getElementById("videoTitle"),
     videoMeta: document.getElementById("videoMeta"),
+    videoCounter: document.getElementById("videoCounter"),
     videoElement: document.getElementById("videoElement"),
+    videoSpinner: document.getElementById("videoSpinner"),
     videoErrorBanner: document.getElementById("videoErrorBanner"),
+    btnVideoDownload: document.getElementById("btnVideoDownload"),
     btnVideoFav: document.getElementById("btnVideoFav"),
     btnCloseVideo: document.getElementById("btnCloseVideo"),
     btnPrevVideo: document.getElementById("btnPrevVideo"),
@@ -106,14 +121,20 @@
     btnVideoFullscreen: document.getElementById("btnVideoFullscreen"),
 
     photoModal: document.getElementById("photoModal"),
+    photoModalCard: document.getElementById("photoModalCard"),
     photoTitle: document.getElementById("photoTitle"),
     photoMeta: document.getElementById("photoMeta"),
+    photoCounter: document.getElementById("photoCounter"),
+    photoStage: document.getElementById("photoStage"),
+    photoFrame: document.getElementById("photoFrame"),
     photoElement: document.getElementById("photoElement"),
     photoLoading: document.getElementById("photoLoading"),
+    btnPhotoDownload: document.getElementById("btnPhotoDownload"),
     btnPhotoFav: document.getElementById("btnPhotoFav"),
     btnZoomOut: document.getElementById("btnZoomOut"),
     btnZoomReset: document.getElementById("btnZoomReset"),
     btnZoomIn: document.getElementById("btnZoomIn"),
+    btnPhotoFullscreen: document.getElementById("btnPhotoFullscreen"),
     btnClosePhoto: document.getElementById("btnClosePhoto"),
     btnPrevPhoto: document.getElementById("btnPrevPhoto"),
     btnNextPhoto: document.getElementById("btnNextPhoto"),
@@ -138,6 +159,8 @@
     btnToggleQueue: document.getElementById("btnToggleQueue"),
     btnCloseMusic: document.getElementById("btnCloseMusic"),
     queueDrawer: document.getElementById("queueDrawer"),
+    queueCount: document.getElementById("queueCount"),
+    btnClearQueue: document.getElementById("btnClearQueue"),
     btnCloseQueue: document.getElementById("btnCloseQueue"),
     queueList: document.getElementById("queueList"),
     toastStack: document.getElementById("toastStack")
@@ -153,29 +176,42 @@
   }
 
   function saveJson(key, value) {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      // Ignore quota errors
-    }
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch {}
   }
 
   function normalizeBaseUrl(raw) {
     const cleaned = (raw || "").trim().replace(/\/+$/, "");
     if (!cleaned) return "";
-    if (!/^https?:\/\//i.test(cleaned)) {
-      return `http://${cleaned}`;
-    }
+    if (!/^https?:\/\//i.test(cleaned)) return `http://${cleaned}`;
     return cleaned;
+  }
+
+  function isSafeHttpUrl(url) {
+    try {
+      const parsed = new URL(url);
+      return parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      return false;
+    }
   }
 
   function detectInitialServerUrl() {
     const saved = localStorage.getItem(STORAGE_KEYS.SERVER_URL);
-    if (location.protocol === "http:" && !location.hostname.endsWith(".github.io")) {
+    if (location.protocol === "http:" && !location.hostname.endsWith(".github.io") && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
       return location.origin;
     }
-    if (saved) return normalizeBaseUrl(saved);
+    if (saved && isSafeHttpUrl(saved)) return normalizeBaseUrl(saved);
     return "";
+  }
+
+  function updateMixedContentHint(rawUrl) {
+    const normalized = normalizeBaseUrl(rawUrl);
+    const show = location.protocol === "https:" && normalized.startsWith("http://") && isSafeHttpUrl(normalized);
+    els.mixedContentAlert.hidden = !show;
+    if (show) {
+      els.directPhoneLink.href = normalized;
+      els.directPhoneLink.textContent = normalized;
+    }
   }
 
   function toast(message, kind = "info") {
@@ -186,15 +222,19 @@
     setTimeout(() => node.remove(), 3600);
   }
 
+  function setSidebarOpen(open) {
+    els.sidebar.classList.toggle("open", open);
+    els.sidebarBackdrop.hidden = !open;
+  }
+
   function setConnectionStatus(kind, label) {
     const cls = kind === "connected" ? "connected" : kind === "connecting" ? "connecting" : kind === "error" ? "error" : "";
-    [els.sidebarStatusDot, els.topStatusDot].forEach((dot) => {
-      dot.className = `status-dot ${cls}`;
-    });
+    [els.sidebarStatusDot, els.topStatusDot].forEach((dot) => { dot.className = `status-dot ${cls}`; });
     els.sidebarStatusText.textContent = label;
     els.topStatusText.textContent = label;
     els.statConn.textContent = label;
     els.btnSidebarDisconnect.hidden = kind !== "connected";
+    els.offlineBanner.hidden = !(kind === "error" && state.sessionToken);
   }
 
   function showConnectFeedback(message, ok) {
@@ -205,33 +245,32 @@
 
   async function apiFetch(path, options = {}, requiresAuth = true) {
     const base = normalizeBaseUrl(state.baseUrl);
-    if (!base) throw new Error("Please configure an Android Server URL first.");
+    if (!base || !isSafeHttpUrl(base)) throw new Error("Please configure a valid Android Server URL first.");
 
     const headers = Object.assign({}, options.headers || {});
-    if (requiresAuth && state.sessionToken) {
-      headers.Authorization = `Bearer ${state.sessionToken}`;
-    }
-    if (options.body && !headers["Content-Type"]) {
-      headers["Content-Type"] = "application/json";
+    if (requiresAuth && state.sessionToken) headers.Authorization = `Bearer ${state.sessionToken}`;
+    if (options.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+
+    let res;
+    try {
+      res = await fetch(`${base}${path}`, Object.assign({}, options, { headers }));
+    } catch {
+      setConnectionStatus("error", "Unavailable");
+      throw new Error("Cannot reach phone server. Check Wi-Fi and verify the server is running.");
     }
 
-    const res = await fetch(`${base}${path}`, Object.assign({}, options, { headers }));
     let payload = null;
-    try {
-      payload = await res.json();
-    } catch {
-      payload = { success: false, message: `Server responded with HTTP ${res.status}` };
-    }
+    try { payload = await res.json(); } catch { payload = { success: false, message: `Server responded with HTTP ${res.status}` }; }
 
     if (res.status === 401 && requiresAuth) {
       clearSession();
       showConnectView("Session expired or revoked. Please pair again.");
       throw new Error(payload.message || "Authentication required.");
     }
-
     if (!res.ok || !payload.success) {
       throw new Error(payload.message || `Request failed (${res.status})`);
     }
+    setConnectionStatus("connected", "Connected");
     return payload;
   }
 
@@ -244,9 +283,14 @@
 
   async function testConnection(targetUrl) {
     const url = normalizeBaseUrl(targetUrl);
-    if (!url) throw new Error("Enter your phone's server URL, e.g. http://192.168.1.100:8765");
+    if (!url || !isSafeHttpUrl(url)) throw new Error("Enter a valid URL, e.g. http://192.168.1.100:8765");
     setConnectionStatus("connecting", "Connecting…");
-    const res = await fetch(`${url}/api/status`, { method: "GET" });
+    let res;
+    try {
+      res = await fetch(`${url}/api/status`, { method: "GET" });
+    } catch {
+      throw new Error("Could not reach server. Confirm same Wi-Fi and check HTTPS mixed-content notice.");
+    }
     if (!res.ok) throw new Error(`Server returned HTTP ${res.status}`);
     const payload = await res.json();
     if (!payload.success) throw new Error(payload.message || "Unexpected response.");
@@ -255,7 +299,7 @@
 
   async function pairWithServer(targetUrl, { token = null, pin = null } = {}) {
     const url = normalizeBaseUrl(targetUrl);
-    if (!url) throw new Error("Enter your phone's server URL.");
+    if (!url || !isSafeHttpUrl(url)) throw new Error("Enter a valid Android Server URL.");
     state.baseUrl = url;
     localStorage.setItem(STORAGE_KEYS.SERVER_URL, url);
 
@@ -264,10 +308,7 @@
     if (token) body.token = token;
     if (pin) body.pin = pin.replace(/\s+/g, "");
 
-    const payload = await apiFetch("/api/pair", {
-      method: "POST",
-      body: JSON.stringify(body)
-    }, false);
+    const payload = await apiFetch("/api/pair", { method: "POST", body: JSON.stringify(body) }, false);
 
     state.sessionToken = payload.data.sessionToken;
     state.mediaTicket = payload.data.mediaTicket;
@@ -290,10 +331,8 @@
         const res = await apiFetch("/api/refresh-ticket", { method: "POST" });
         state.mediaTicket = res.data.mediaTicket;
         state.ticketExpiresAtMs = res.data.ticketExpiresAtMs || 0;
-      } catch {
-        // Handled by apiFetch 401 path if revoked
-      }
-    }, 60 * 60 * 1000); // Hourly refresh for 2-hour stream tickets
+      } catch {}
+    }, 60 * 60 * 1000);
   }
 
   function clearSession() {
@@ -309,13 +348,8 @@
   async function disconnect() {
     if (state.sessionToken) {
       try {
-        await apiFetch("/api/revoke", {
-          method: "POST",
-          body: JSON.stringify({ clientId: state.clientId })
-        });
-      } catch {
-        // Ignore network errors while disconnecting
-      }
+        await apiFetch("/api/revoke", { method: "POST", body: JSON.stringify({ clientId: state.clientId }) });
+      } catch {}
     }
     closeVideoModal();
     closePhotoModal();
@@ -328,7 +362,9 @@
   function showConnectView(errorMsg = "") {
     els.connectView.hidden = false;
     els.workspaceView.hidden = true;
-    els.serverUrlInput.value = state.baseUrl || detectInitialServerUrl();
+    const url = state.baseUrl || detectInitialServerUrl();
+    els.serverUrlInput.value = url;
+    updateMixedContentHint(url);
     if (errorMsg) showConnectFeedback(errorMsg, false);
     else els.connectFeedback.hidden = true;
   }
@@ -341,26 +377,27 @@
   async function setSection(section) {
     state.section = section;
     state.page = 1;
-    els.sidebar.classList.remove("open");
-    els.navItems.forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.section === section);
-    });
+    setSidebarOpen(false);
+    els.navItems.forEach((btn) => btn.classList.toggle("active", btn.dataset.section === section));
+    els.filterPills.forEach((btn) => btn.classList.toggle("active", btn.dataset.filter === section));
     if (!state.sessionToken) return;
     await loadCurrentSection();
   }
 
   async function loadCurrentSection() {
     const s = state.section;
+    const isMediaTab = s === "all" || s === "video" || s === "image" || s === "audio";
     els.dashboardContainer.hidden = s !== "dashboard";
     els.mediaContainer.hidden = (s === "dashboard" || s === "settings");
     els.settingsContainer.hidden = s !== "settings";
-    els.libraryControls.hidden = (s === "dashboard" || s === "settings" || s === "favorites" || s === "recent");
+    els.libraryControls.hidden = !isMediaTab;
+    els.quickFilterPills.hidden = !isMediaTab;
 
     const titles = {
       dashboard: ["Dashboard", `Streaming from ${state.baseUrl}`],
       all: ["All Media", "Videos, photos, and music from Android MediaStore"],
       video: ["Videos", "Direct HTTP byte-range streaming with instant seeking"],
-      image: ["Photos", "Lazy-loaded gallery previews and full-resolution lightbox"],
+      image: ["Photos", "Lazy-loaded gallery previews and zoomable lightbox"],
       audio: ["Music", "Queue, shuffle, repeat, and album artwork playback"],
       favorites: ["Favorites", "Saved locally in this browser"],
       recent: ["Recently Played", "Resume videos or replay recent tracks"],
@@ -370,15 +407,13 @@
     els.viewTitle.textContent = t;
     els.viewSubtitle.textContent = sub;
 
-    if (s === "dashboard") {
-      await loadDashboard();
-    } else if (s === "settings") {
-      await loadSettingsInfo();
-    } else if (s === "favorites") {
+    if (s === "dashboard") await loadDashboard();
+    else if (s === "settings") await loadSettingsInfo();
+    else if (s === "favorites") {
       renderMediaGrid(els.mediaGrid, filterLocalItems(state.favorites), "No favorites yet. Tap the heart icon on any item.");
       els.paginationBar.hidden = true;
     } else if (s === "recent") {
-      renderMediaGrid(els.mediaGrid, filterLocalItems(state.recent), "No recently played items yet.");
+      renderMediaGrid(els.mediaGrid, filterLocalItems(state.recent), "No recently played items yet.", true);
       els.paginationBar.hidden = true;
     } else {
       await loadRemoteMediaPage(s === "all" ? "" : s);
@@ -407,7 +442,7 @@
       els.statImages.textContent = String(statsRes.data.totalImages);
       els.statAudio.textContent = String(statsRes.data.totalAudio);
       renderMediaGrid(els.recentAddedGrid, addedRes.data, "No media found on your phone yet.");
-      renderMediaGrid(els.recentPlayedDashGrid, state.recent.slice(0, 4), "Play any video, photo, or song to see it here.");
+      renderMediaGrid(els.recentPlayedDashGrid, state.recent.slice(0, 4), "Play any video, photo, or song to see it here.", true);
     } catch (err) {
       toast(err.message, "err");
     }
@@ -475,9 +510,7 @@
     }
   }
 
-  function isFavorite(id) {
-    return state.favorites.some((item) => item.id === id);
-  }
+  function isFavorite(id) { return state.favorites.some((item) => item.id === id); }
 
   function toggleFavorite(item) {
     const exists = isFavorite(item.id);
@@ -500,7 +533,17 @@
     saveJson(STORAGE_KEYS.RECENT, state.recent);
   }
 
-  function renderMediaGrid(container, items, emptyMessage) {
+  function removeRecent(id) {
+    state.recent = state.recent.filter((it) => it.id !== id);
+    saveJson(STORAGE_KEYS.RECENT, state.recent);
+    if (state.section === "recent") {
+      renderMediaGrid(els.mediaGrid, filterLocalItems(state.recent), "No recently played items yet.", true);
+    } else if (state.section === "dashboard") {
+      renderMediaGrid(els.recentPlayedDashGrid, state.recent.slice(0, 4), "Play any video, photo, or song to see it here.", true);
+    }
+  }
+
+  function renderMediaGrid(container, items, emptyMessage, allowRemoveRecent = false) {
     container.textContent = "";
     if (!items || items.length === 0) {
       const empty = document.createElement("div");
@@ -527,8 +570,6 @@
       img.loading = "lazy";
       img.alt = item.name;
       img.src = buildMediaUrl(item.thumbnailUrl);
-      img.style.position = "absolute";
-      img.style.inset = "0";
       img.onload = () => { fallback.style.display = "none"; };
       img.onerror = () => { img.remove(); };
       thumbWrap.appendChild(img);
@@ -538,7 +579,11 @@
       typeChip.textContent = item.category;
       thumbWrap.appendChild(typeChip);
 
+      const topActions = document.createElement("div");
+      topActions.className = "card-actions-top";
+
       const favBtn = document.createElement("button");
+      favBtn.type = "button";
       favBtn.className = `card-fav-btn ${isFavorite(item.id) ? "active" : ""}`;
       favBtn.title = "Toggle favorite";
       favBtn.textContent = isFavorite(item.id) ? "♥" : "♡";
@@ -548,7 +593,29 @@
         favBtn.classList.toggle("active", active);
         favBtn.textContent = active ? "♥" : "♡";
       });
-      thumbWrap.appendChild(favBtn);
+      topActions.appendChild(favBtn);
+
+      if (allowRemoveRecent) {
+        const rmBtn = document.createElement("button");
+        rmBtn.type = "button";
+        rmBtn.className = "card-fav-btn";
+        rmBtn.title = "Remove from history";
+        rmBtn.textContent = "×";
+        rmBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          removeRecent(item.id);
+        });
+        topActions.appendChild(rmBtn);
+      }
+      thumbWrap.appendChild(topActions);
+
+      const resumeSec = Number(state.resumeMap[item.id] || 0);
+      if (item.category === "video" && resumeSec > 5) {
+        const resumePill = document.createElement("span");
+        resumePill.className = "card-resume-pill";
+        resumePill.textContent = `Resume ${formatDuration(resumeSec * 1000)}`;
+        thumbWrap.appendChild(resumePill);
+      }
 
       if (item.durationMs > 0) {
         const badge = document.createElement("span");
@@ -564,11 +631,9 @@
 
       const body = document.createElement("div");
       body.className = "card-body";
-
       const title = document.createElement("div");
       title.className = "card-title";
       title.textContent = item.name;
-
       const meta = document.createElement("div");
       meta.className = "card-meta";
       const subParts = [formatBytes(item.size)];
@@ -580,7 +645,6 @@
       body.appendChild(meta);
       card.appendChild(thumbWrap);
       card.appendChild(body);
-
       card.addEventListener("click", () => openMediaItem(item, items));
       fragment.appendChild(card);
     }
@@ -608,22 +672,33 @@
   function openVideoModal(item) {
     els.audioElement.pause();
     els.videoErrorBanner.hidden = true;
+    els.videoSpinner.hidden = false;
     els.videoTitle.textContent = item.name;
     els.videoMeta.textContent = `${item.mimeType} • ${formatBytes(item.size)}${item.durationMs > 0 ? " • " + formatDuration(item.durationMs) : ""}`;
+    els.videoCounter.textContent = state.videoList.length > 1 ? `${state.videoIndex + 1} / ${state.videoList.length}` : "";
     els.btnVideoFav.textContent = isFavorite(item.id) ? "♥" : "♡";
     els.btnVideoFav.classList.toggle("active", isFavorite(item.id));
+    const url = buildMediaUrl(item.streamUrl);
+    els.btnVideoDownload.href = url;
+    els.btnVideoDownload.setAttribute("download", item.name);
     els.videoModal.hidden = false;
 
     const savedTime = Number(state.resumeMap[item.id] || 0);
-    els.videoElement.src = buildMediaUrl(item.streamUrl);
+    els.videoElement.src = url;
     els.videoElement.playbackRate = Number(els.videoSpeedSelect.value || 1);
+
+    els.videoElement.onwaiting = () => { els.videoSpinner.hidden = false; };
+    els.videoElement.onseeking = () => { els.videoSpinner.hidden = false; };
+    els.videoElement.oncanplay = () => { els.videoSpinner.hidden = true; };
+    els.videoElement.onplaying = () => { els.videoSpinner.hidden = true; };
+    els.videoElement.onseeked = () => { els.videoSpinner.hidden = true; };
 
     els.videoElement.onloadedmetadata = () => {
       if (savedTime > 5 && savedTime < els.videoElement.duration - 5) {
         els.videoElement.currentTime = savedTime;
         toast(`Resumed at ${formatDuration(savedTime * 1000)}`);
       }
-      els.videoElement.play().catch(() => {});
+      els.videoElement.play().catch(() => { els.videoSpinner.hidden = true; });
     };
 
     els.videoElement.ontimeupdate = () => {
@@ -634,9 +709,10 @@
     };
 
     els.videoElement.onerror = () => {
+      els.videoSpinner.hidden = true;
       els.videoErrorBanner.hidden = false;
       els.videoErrorBanner.textContent =
-        `Unable to play "${item.name}". Your browser may not support this video codec (${item.mimeType}) or the phone server became unreachable.`;
+        `Unable to play "${item.name}". Your browser may not support this codec (${item.mimeType}) or the phone server became unreachable.`;
     };
 
     els.btnPrevVideo.disabled = state.videoIndex <= 0;
@@ -647,17 +723,33 @@
     els.videoElement.pause();
     els.videoElement.removeAttribute("src");
     els.videoElement.load();
+    els.videoSpinner.hidden = true;
     els.videoModal.hidden = true;
   }
 
-  // Photo Viewer
+  // Photo Viewer with Zoom, Pan, Wheel & Fullscreen
+  function applyPhotoTransform() {
+    if (state.photoZoom <= 1) {
+      state.photoPanX = 0;
+      state.photoPanY = 0;
+    }
+    els.photoElement.style.transform = `translate(${state.photoPanX}px, ${state.photoPanY}px) scale(${state.photoZoom})`;
+  }
+
   function openPhotoModal(item) {
     state.photoZoom = 1;
-    els.photoElement.style.transform = "scale(1)";
+    state.photoPanX = 0;
+    state.photoPanY = 0;
+    applyPhotoTransform();
     els.photoTitle.textContent = item.name;
     els.photoMeta.textContent = `${item.width && item.height ? `${item.width}×${item.height} • ` : ""}${formatBytes(item.size)} • ${item.mimeType}`;
+    els.photoCounter.textContent = state.photoList.length > 1 ? `${state.photoIndex + 1} / ${state.photoList.length}` : "";
     els.btnPhotoFav.textContent = isFavorite(item.id) ? "♥" : "♡";
     els.btnPhotoFav.classList.toggle("active", isFavorite(item.id));
+    const url = buildMediaUrl(item.streamUrl);
+    els.btnPhotoDownload.href = url;
+    els.btnPhotoDownload.setAttribute("download", item.name);
+    els.photoLoading.textContent = "Loading original…";
     els.photoLoading.hidden = false;
     els.photoModal.hidden = false;
 
@@ -666,20 +758,21 @@
       els.photoLoading.hidden = false;
       els.photoLoading.textContent = "Could not load original photo.";
     };
-    els.photoElement.src = buildMediaUrl(item.streamUrl);
+    els.photoElement.src = url;
 
     els.btnPrevPhoto.disabled = state.photoIndex <= 0;
     els.btnNextPhoto.disabled = state.photoIndex < 0 || state.photoIndex >= state.photoList.length - 1;
   }
 
   function closePhotoModal() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     els.photoModal.hidden = true;
     els.photoElement.removeAttribute("src");
   }
 
   function adjustPhotoZoom(delta) {
-    state.photoZoom = Math.min(4, Math.max(0.5, state.photoZoom + delta));
-    els.photoElement.style.transform = `scale(${state.photoZoom})`;
+    state.photoZoom = Math.min(4, Math.max(0.5, Number((state.photoZoom + delta).toFixed(2))));
+    applyPhotoTransform();
   }
 
   // Music Player
@@ -700,11 +793,7 @@
 
     els.audioElement.src = buildMediaUrl(item.streamUrl);
     els.audioElement.volume = Number(els.musicVolume.value);
-    els.audioElement.play().then(() => {
-      els.btnPlayPause.textContent = "❚❚";
-    }).catch(() => {
-      els.btnPlayPause.textContent = "▶";
-    });
+    els.audioElement.play().then(() => { els.btnPlayPause.textContent = "❚❚"; }).catch(() => { els.btnPlayPause.textContent = "▶"; });
 
     if ("mediaSession" in navigator) {
       try {
@@ -713,9 +802,7 @@
           artist: item.artist || "AirMedia Server",
           album: item.album || ""
         });
-      } catch {
-        // Ignore if unsupported
-      }
+      } catch {}
     }
     renderQueue();
   }
@@ -729,9 +816,7 @@
     }
     if (state.shuffle && state.audioQueue.length > 1) {
       let next = state.audioIndex;
-      while (next === state.audioIndex) {
-        next = Math.floor(Math.random() * state.audioQueue.length);
-      }
+      while (next === state.audioIndex) next = Math.floor(Math.random() * state.audioQueue.length);
       state.audioIndex = next;
     } else {
       state.audioIndex += 1;
@@ -747,10 +832,7 @@
 
   function playPrevTrack() {
     if (state.audioQueue.length === 0) return;
-    if (els.audioElement.currentTime > 4) {
-      els.audioElement.currentTime = 0;
-      return;
-    }
+    if (els.audioElement.currentTime > 4) { els.audioElement.currentTime = 0; return; }
     state.audioIndex = (state.audioIndex - 1 + state.audioQueue.length) % state.audioQueue.length;
     const track = state.audioQueue[state.audioIndex];
     recordRecent(track);
@@ -766,11 +848,17 @@
   }
 
   function renderQueue() {
+    els.queueCount.textContent = String(state.audioQueue.length);
     els.queueList.textContent = "";
     state.audioQueue.forEach((track, idx) => {
+      const row = document.createElement("div");
+      row.className = "queue-row";
+
       const btn = document.createElement("button");
+      btn.type = "button";
       btn.className = `queue-item ${idx === state.audioIndex ? "active" : ""}`;
       const title = document.createElement("div");
+      title.className = "queue-item-title";
       title.textContent = track.name;
       const sub = document.createElement("div");
       sub.className = "queue-item-sub";
@@ -781,11 +869,31 @@
         state.audioIndex = idx;
         playAudioItem(track);
       });
-      els.queueList.appendChild(btn);
+
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "icon-btn sm";
+      rm.title = "Remove from queue";
+      rm.textContent = "×";
+      rm.addEventListener("click", () => {
+        state.audioQueue.splice(idx, 1);
+        if (idx < state.audioIndex) state.audioIndex--;
+        else if (idx === state.audioIndex && state.audioQueue.length > 0) {
+          state.audioIndex = Math.min(state.audioIndex, state.audioQueue.length - 1);
+          playAudioItem(state.audioQueue[state.audioIndex]);
+        } else if (state.audioQueue.length === 0) {
+          stopAudio();
+          return;
+        }
+        renderQueue();
+      });
+
+      row.appendChild(btn);
+      row.appendChild(rm);
+      els.queueList.appendChild(row);
     });
   }
 
-  // Formatters
   function formatBytes(bytes) {
     if (!bytes || bytes <= 0) return "0 B";
     const units = ["B", "KB", "MB", "GB", "TB"];
@@ -804,35 +912,34 @@
       : `${m}:${String(s).padStart(2, "0")}`;
   }
 
-  // Bind Events
-  els.btnMobileMenu.addEventListener("click", () => els.sidebar.classList.toggle("open"));
-
-  els.navItems.forEach((btn) => {
-    btn.addEventListener("click", () => setSection(btn.dataset.section));
-  });
-
+  // Events
+  els.btnMobileMenu.addEventListener("click", () => setSidebarOpen(!els.sidebar.classList.contains("open")));
+  els.sidebarBackdrop.addEventListener("click", () => setSidebarOpen(false));
+  els.navItems.forEach((btn) => btn.addEventListener("click", () => setSection(btn.dataset.section)));
+  els.filterPills.forEach((btn) => btn.addEventListener("click", () => setSection(btn.dataset.filter)));
   document.querySelectorAll("[data-jump]").forEach((el) => {
     el.addEventListener("click", () => setSection(el.dataset.jump));
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSection(el.dataset.jump); } });
   });
 
   els.btnSidebarDisconnect.addEventListener("click", disconnect);
   els.btnSettingsDisconnect.addEventListener("click", disconnect);
+  els.serverUrlInput.addEventListener("input", () => updateMixedContentHint(els.serverUrlInput.value));
 
-  els.btnReconnect.addEventListener("click", async () => {
-    if (!state.sessionToken) {
-      showConnectView();
-      return;
-    }
+  async function retryConnection() {
+    if (!state.sessionToken) { showConnectView(); return; }
     try {
       await testConnection(state.baseUrl);
       setConnectionStatus("connected", "Connected");
-      toast("Connection verified", "ok");
+      toast("Connection restored", "ok");
       await loadCurrentSection();
     } catch (err) {
       setConnectionStatus("error", "Unavailable");
       toast(err.message, "err");
     }
-  });
+  }
+  els.btnReconnect.addEventListener("click", retryConnection);
+  els.btnOfflineRetry.addEventListener("click", retryConnection);
 
   els.btnTestConnection.addEventListener("click", async () => {
     try {
@@ -869,35 +976,21 @@
     clearTimeout(state.searchTimer);
     state.searchTimer = setTimeout(() => {
       state.searchQuery = els.searchInput.value;
-      if (state.section === "dashboard") {
-        setSection("all");
-      } else {
-        state.page = 1;
-        loadCurrentSection();
-      }
+      if (state.section === "dashboard") setSection("all");
+      else { state.page = 1; loadCurrentSection(); }
     }, 250);
   });
 
-  els.sortSelect.addEventListener("change", () => {
-    state.sort = els.sortSelect.value;
-    state.page = 1;
-    loadCurrentSection();
-  });
-
+  els.sortSelect.addEventListener("change", () => { state.sort = els.sortSelect.value; state.page = 1; loadCurrentSection(); });
   els.btnSortOrder.addEventListener("click", () => {
     state.order = state.order === "desc" ? "asc" : "desc";
     els.btnSortOrder.textContent = state.order === "desc" ? "Desc ↓" : "Asc ↑";
     state.page = 1;
     loadCurrentSection();
   });
-
   els.btnRefreshLibrary.addEventListener("click", () => loadCurrentSection());
-  els.btnPrevPage.addEventListener("click", () => {
-    if (state.page > 1) { state.page--; loadCurrentSection(); }
-  });
-  els.btnNextPage.addEventListener("click", () => {
-    if (state.page < state.totalPages) { state.page++; loadCurrentSection(); }
-  });
+  els.btnPrevPage.addEventListener("click", () => { if (state.page > 1) { state.page--; loadCurrentSection(); } });
+  els.btnNextPage.addEventListener("click", () => { if (state.page < state.totalPages) { state.page++; loadCurrentSection(); } });
 
   els.btnSettingsTest.addEventListener("click", async () => {
     try {
@@ -910,7 +1003,7 @@
 
   els.btnSettingsSaveUrl.addEventListener("click", () => {
     const url = normalizeBaseUrl(els.settingsServerUrl.value);
-    if (!url) return;
+    if (!url || !isSafeHttpUrl(url)) { toast("Enter a valid http:// or https:// URL", "err"); return; }
     localStorage.setItem(STORAGE_KEYS.SERVER_URL, url);
     state.baseUrl = url;
     clearSession();
@@ -933,6 +1026,10 @@
 
   // Video Controls
   els.btnCloseVideo.addEventListener("click", closeVideoModal);
+  els.videoStage.addEventListener("dblclick", () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (els.videoElement.requestFullscreen) els.videoElement.requestFullscreen().catch(() => {});
+  });
   els.btnVideoFav.addEventListener("click", () => {
     const item = state.videoList[state.videoIndex];
     if (!item) return;
@@ -941,34 +1038,24 @@
     els.btnVideoFav.classList.toggle("active", active);
   });
   els.btnPrevVideo.addEventListener("click", () => {
-    if (state.videoIndex > 0) {
-      state.videoIndex--;
-      openVideoModal(state.videoList[state.videoIndex]);
-    }
+    if (state.videoIndex > 0) { state.videoIndex--; openVideoModal(state.videoList[state.videoIndex]); }
   });
   els.btnNextVideo.addEventListener("click", () => {
-    if (state.videoIndex < state.videoList.length - 1) {
-      state.videoIndex++;
-      openVideoModal(state.videoList[state.videoIndex]);
-    }
+    if (state.videoIndex < state.videoList.length - 1) { state.videoIndex++; openVideoModal(state.videoList[state.videoIndex]); }
   });
-  els.videoSpeedSelect.addEventListener("change", () => {
-    els.videoElement.playbackRate = Number(els.videoSpeedSelect.value || 1);
-  });
+  els.videoSpeedSelect.addEventListener("change", () => { els.videoElement.playbackRate = Number(els.videoSpeedSelect.value || 1); });
   els.btnVideoPip.addEventListener("click", async () => {
     try {
       if (document.pictureInPictureElement) await document.exitPictureInPicture();
       else if (els.videoElement.requestPictureInPicture) await els.videoElement.requestPictureInPicture();
       else toast("Picture-in-Picture is not supported in this browser");
-    } catch {
-      toast("Unable to enter Picture-in-Picture");
-    }
+    } catch { toast("Unable to enter Picture-in-Picture"); }
   });
   els.btnVideoFullscreen.addEventListener("click", () => {
     if (els.videoElement.requestFullscreen) els.videoElement.requestFullscreen().catch(() => {});
   });
 
-  // Photo Controls
+  // Photo Controls (Zoom, Pan, Wheel, Fullscreen)
   els.btnClosePhoto.addEventListener("click", closePhotoModal);
   els.btnPhotoFav.addEventListener("click", () => {
     const item = state.photoList[state.photoIndex];
@@ -979,31 +1066,49 @@
   });
   els.btnZoomIn.addEventListener("click", () => adjustPhotoZoom(0.35));
   els.btnZoomOut.addEventListener("click", () => adjustPhotoZoom(-0.35));
-  els.btnZoomReset.addEventListener("click", () => {
-    state.photoZoom = 1;
-    els.photoElement.style.transform = "scale(1)";
+  els.btnZoomReset.addEventListener("click", () => { state.photoZoom = 1; applyPhotoTransform(); });
+  els.btnPhotoFullscreen.addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (els.photoModalCard.requestFullscreen) els.photoModalCard.requestFullscreen().catch(() => {});
   });
   els.btnPrevPhoto.addEventListener("click", () => {
-    if (state.photoIndex > 0) {
-      state.photoIndex--;
-      openPhotoModal(state.photoList[state.photoIndex]);
-    }
+    if (state.photoIndex > 0) { state.photoIndex--; openPhotoModal(state.photoList[state.photoIndex]); }
   });
   els.btnNextPhoto.addEventListener("click", () => {
-    if (state.photoIndex < state.photoList.length - 1) {
-      state.photoIndex++;
-      openPhotoModal(state.photoList[state.photoIndex]);
-    }
+    if (state.photoIndex < state.photoList.length - 1) { state.photoIndex++; openPhotoModal(state.photoList[state.photoIndex]); }
+  });
+  els.photoFrame.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    adjustPhotoZoom(e.deltaY < 0 ? 0.2 : -0.2);
+  }, { passive: false });
+  els.photoFrame.addEventListener("dblclick", () => {
+    state.photoZoom = state.photoZoom > 1 ? 1 : 2;
+    applyPhotoTransform();
+  });
+  els.photoFrame.addEventListener("pointerdown", (e) => {
+    if (state.photoZoom <= 1) return;
+    state.photoDragging = true;
+    state.photoDragStartX = e.clientX - state.photoPanX;
+    state.photoDragStartY = e.clientY - state.photoPanY;
+    els.photoFrame.classList.add("dragging");
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!state.photoDragging) return;
+    state.photoPanX = e.clientX - state.photoDragStartX;
+    state.photoPanY = e.clientY - state.photoDragStartY;
+    applyPhotoTransform();
+  });
+  window.addEventListener("pointerup", () => {
+    state.photoDragging = false;
+    els.photoFrame.classList.remove("dragging");
   });
 
   // Music Controls
   els.btnPlayPause.addEventListener("click", () => {
-    if (els.audioElement.paused) {
-      els.audioElement.play().catch(() => {});
-    } else {
-      els.audioElement.pause();
-    }
+    if (els.audioElement.paused) els.audioElement.play().catch(() => {});
+    else els.audioElement.pause();
   });
+  els.musicArtwork.addEventListener("click", () => { els.queueDrawer.hidden = !els.queueDrawer.hidden; });
   els.audioElement.addEventListener("play", () => { els.btnPlayPause.textContent = "❚❚"; });
   els.audioElement.addEventListener("pause", () => { els.btnPlayPause.textContent = "▶"; });
   els.audioElement.addEventListener("ended", playNextTrack);
@@ -1048,6 +1153,7 @@
   });
   els.btnToggleQueue.addEventListener("click", () => { els.queueDrawer.hidden = !els.queueDrawer.hidden; });
   els.btnCloseQueue.addEventListener("click", () => { els.queueDrawer.hidden = true; });
+  els.btnClearQueue.addEventListener("click", () => { state.audioQueue = []; stopAudio(); toast("Queue cleared"); });
   els.btnCloseMusic.addEventListener("click", stopAudio);
 
   // Global Keyboard Shortcuts
@@ -1063,24 +1169,30 @@
         else els.videoElement.pause();
       } else if (e.key === "ArrowRight") els.videoElement.currentTime += 10;
       else if (e.key === "ArrowLeft") els.videoElement.currentTime = Math.max(0, els.videoElement.currentTime - 10);
-      else if (e.key.toLowerCase() === "f" && els.videoElement.requestFullscreen) {
-        els.videoElement.requestFullscreen().catch(() => {});
-      } else if (e.key.toLowerCase() === "m") {
-        els.videoElement.muted = !els.videoElement.muted;
-      }
+      else if (e.key === "ArrowUp") { e.preventDefault(); els.videoElement.volume = Math.min(1, els.videoElement.volume + 0.1); }
+      else if (e.key === "ArrowDown") { e.preventDefault(); els.videoElement.volume = Math.max(0, els.videoElement.volume - 0.1); }
+      else if (e.key.toLowerCase() === "f" && els.videoElement.requestFullscreen) els.videoElement.requestFullscreen().catch(() => {});
+      else if (e.key.toLowerCase() === "m") els.videoElement.muted = !els.videoElement.muted;
       return;
     }
 
     if (!els.photoModal.hidden) {
       if (e.key === "Escape") closePhotoModal();
-      else if (e.key === "ArrowRight" && state.photoIndex < state.photoList.length - 1) {
-        state.photoIndex++;
-        openPhotoModal(state.photoList[state.photoIndex]);
-      } else if (e.key === "ArrowLeft" && state.photoIndex > 0) {
-        state.photoIndex--;
-        openPhotoModal(state.photoList[state.photoIndex]);
-      } else if (e.key === "+" || e.key === "=") adjustPhotoZoom(0.35);
+      else if (e.key === "ArrowRight" && state.photoIndex < state.photoList.length - 1) { state.photoIndex++; openPhotoModal(state.photoList[state.photoIndex]); }
+      else if (e.key === "ArrowLeft" && state.photoIndex > 0) { state.photoIndex--; openPhotoModal(state.photoList[state.photoIndex]); }
+      else if (e.key.toLowerCase() === "f" && els.photoModalCard.requestFullscreen) els.photoModalCard.requestFullscreen().catch(() => {});
+      else if (e.key === "+" || e.key === "=") adjustPhotoZoom(0.35);
       else if (e.key === "-") adjustPhotoZoom(-0.35);
+      return;
+    }
+
+    if (!els.musicDock.hidden && e.key === " ") {
+      e.preventDefault();
+      if (els.audioElement.paused) els.audioElement.play().catch(() => {});
+      else els.audioElement.pause();
+    } else if (!els.musicDock.hidden && e.key.toLowerCase() === "m") {
+      els.audioElement.muted = !els.audioElement.muted;
+      els.btnMuteAudio.textContent = els.audioElement.muted ? "🔇" : "🔊";
     }
   });
 
@@ -1088,11 +1200,11 @@
   async function init() {
     state.baseUrl = detectInitialServerUrl();
     els.serverUrlInput.value = state.baseUrl;
+    updateMixedContentHint(state.baseUrl);
 
     const hash = location.hash || "";
     if (hash.startsWith("#pair=")) {
       const qrToken = decodeURIComponent(hash.slice(6));
-      // Immediately clear token from browser URL bar & history
       history.replaceState(null, "", location.pathname + location.search);
       const targetUrl = state.baseUrl || location.origin;
       try {
