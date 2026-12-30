@@ -355,6 +355,34 @@ a:hover { text-decoration: underline; }
 }
 .step-list strong { color: var(--text); }
 
+.launcher-download-card {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(34, 211, 238, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.btn-apk {
+  width: 100%;
+  border-color: rgba(34, 211, 238, 0.5);
+  color: var(--cyan-bright);
+  background: rgba(14, 52, 64, 0.55);
+  text-decoration: none;
+}
+.btn-apk:hover {
+  background: var(--cyan-deep);
+  border-color: var(--cyan);
+  text-decoration: none;
+}
+
+.launcher-apk-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
 .launcher-actions {
   display: flex;
   flex-direction: column;
@@ -942,10 +970,16 @@ kbd {
             <div class="launcher-steps" id="launcherSteps" hidden>
               <div class="launcher-badge">Direct Wi-Fi Launcher</div>
               <ol class="step-list">
-                <li>Open <strong>AirMedia Server</strong> on your Android phone and tap <strong>Start Server</strong>.</li>
+                <li>Download &amp; install <strong>AirMedia Server</strong> on your Android phone and tap <strong>Start Server</strong>.</li>
                 <li>Make sure your phone and laptop are on the <strong>same Wi-Fi network</strong>.</li>
                 <li>Enter the address shown on the phone and click <strong>Open Player</strong> — it opens directly on your Wi-Fi with zero browser blocks.</li>
               </ol>
+              <div class="launcher-download-card" id="launcherDownloadCard">
+                <a class="btn btn-outline btn-apk" id="btnDownloadApk" href="./AirMedia-Server.apk" download="AirMedia-Server.apk">
+                  &#8681; Download Android App (.apk)
+                </a>
+                <span class="launcher-apk-note">Direct APK (~20 MB) • Allow &ldquo;Install unknown apps&rdquo; on Android if prompted.</span>
+              </div>
             </div>
 
             <div class="mixed-content-alert" id="mixedContentAlert" hidden>
