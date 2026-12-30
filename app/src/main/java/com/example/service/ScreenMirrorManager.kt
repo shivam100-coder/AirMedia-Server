@@ -146,6 +146,20 @@ object ScreenMirrorManager {
     private var imageReader: ImageReader? = null
     private var handlerThread: HandlerThread? = null
     @Volatile private var lastFrameAtMs: Long = 0L
+    /** Mirror quality: "smooth" (lighter, faster) or "sharp" (clearer). */
+    @Volatile var qualityMode: String = "smooth"
+        private set
+
+    fun setQualityMode(mode: String) {
+        val normalized = if (mode.lowercase() == "sharp") "sharp" else "smooth"
+        if (normalized == qualityMode) return
+        qualityMode = normalized
+        // Force a resize so the new size/quality applies immediately.
+        currentWidth = 0
+        currentHeight = 0
+        mirrorHandler?.post { resizeMirrorIfNeeded() }
+    }
+
     private var appContext: Context? = null
     private var mirrorHandler: Handler? = null
     private var currentWidth: Int = 0
@@ -153,7 +167,7 @@ object ScreenMirrorManager {
     private var densityDpi: Int = 0
 
     private fun scaledSize(metrics: DisplayMetrics): Pair<Int, Int> {
-        val maxSide = 1280
+        val maxSide = if (qualityMode == "sharp") 1920 else 960
         val scale = minOf(1f, maxSide.toFloat() / maxOf(metrics.widthPixels, metrics.heightPixels))
         val width = (metrics.widthPixels * scale).toInt().coerceAtLeast(2) and 1.inv()
         val height = (metrics.heightPixels * scale).toInt().coerceAtLeast(2) and 1.inv()
@@ -170,7 +184,8 @@ object ScreenMirrorManager {
             } ?: return@setOnImageAvailableListener
             try {
                 val now = System.currentTimeMillis()
-                if (now - lastFrameAtMs < 50L) return@setOnImageAvailableListener
+                val minFrameGapMs = if (qualityMode == "sharp") 66L else 40L
+                if (now - lastFrameAtMs < minFrameGapMs) return@setOnImageAvailableListener
                 lastFrameAtMs = now
                 val imgWidth = image.width
                 val imgHeight = image.height
@@ -185,7 +200,7 @@ object ScreenMirrorManager {
                     bitmap
                 }
                 val out = ByteArrayOutputStream()
-                frameBitmap.compress(Bitmap.CompressFormat.JPEG, 65, out)
+                frameBitmap.compress(Bitmap.CompressFormat.JPEG, if (qualityMode == "sharp") 82 else 55, out)
                 frameBitmap.recycle()
                 synchronized(frameLock) {
                     latestFrame = out.toByteArray()

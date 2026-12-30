@@ -422,6 +422,15 @@ fun AirMediaApp(
                                         )
                                     }
                                 },
+                                onOpenControlSettings = {
+                                    try {
+                                        context.startActivity(
+                                            Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                        )
+                                    } catch (_: Exception) {
+                                        showMessage("Accessibility settings could not open")
+                                    }
+                                },
                                 onStopScreenMirror = {
                                     com.example.service.ScreenMirrorService.stop(context)
                                     showMessage("Screen mirror stopped")

@@ -113,6 +113,10 @@
     screenMirrorWrap: document.getElementById("screenMirrorWrap"),
     btnScreenFullscreen: document.getElementById("btnScreenFullscreen"),
     btnScreenSound: document.getElementById("btnScreenSound"),
+    btnScreenRecord: document.getElementById("btnScreenRecord"),
+    screenQuality: document.getElementById("screenQuality"),
+    screenControlText: document.getElementById("screenControlText"),
+    btnScreenSendText: document.getElementById("btnScreenSendText"),
     settingsServerUrl: document.getElementById("settingsServerUrl"),
     btnSettingsTest: document.getElementById("btnSettingsTest"),
     btnSettingsSaveUrl: document.getElementById("btnSettingsSaveUrl"),
@@ -577,6 +581,7 @@
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         source.connect(ctx.destination);
+        if (screenSound.recordDest) source.connect(screenSound.recordDest);
         const startAt = Math.max(ctx.currentTime + 0.12, screenSound.nextTime || 0);
         source.start(startAt);
         screenSound.nextTime = startAt + buffer.duration;
@@ -598,6 +603,105 @@
     if (els.btnScreenSound) els.btnScreenSound.textContent = "Sound on laptop: Off";
   }
   if (els.btnScreenSound) els.btnScreenSound.addEventListener("click", toggleScreenSound);
+
+
+  // Phone control + quality + recording for the Screen Mirror page.
+  async function controlPost(path, body) {
+    try {
+      await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
+      return true;
+    } catch (e) {
+      toast(e.message || "Phone control failed");
+      return false;
+    }
+  }
+  function mirrorPoint(event) {
+    const img = els.screenMirrorImg;
+    const rect = img.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    // Account for object-fit: contain letterboxing inside the img box.
+    const naturalRatio = (img.naturalWidth || rect.width) / (img.naturalHeight || rect.height);
+    const boxRatio = rect.width / rect.height;
+    let drawW = rect.width, drawH = rect.height, offX = 0, offY = 0;
+    if (naturalRatio > boxRatio) { drawH = rect.width / naturalRatio; offY = (rect.height - drawH) / 2; }
+    else { drawW = rect.height * naturalRatio; offX = (rect.width - drawW) / 2; }
+    const x = (event.clientX - rect.left - offX) / drawW;
+    const y = (event.clientY - rect.top - offY) / drawH;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return null;
+    return { x, y };
+  }
+  if (els.screenMirrorImg) {
+    let dragStart = null;
+    els.screenMirrorImg.style.cursor = "pointer";
+    els.screenMirrorImg.addEventListener("pointerdown", (e) => { dragStart = mirrorPoint(e); });
+    els.screenMirrorImg.addEventListener("pointerup", (e) => {
+      const end = mirrorPoint(e);
+      if (!dragStart || !end) { dragStart = null; return; }
+      const dx = Math.abs(end.x - dragStart.x), dy = Math.abs(end.y - dragStart.y);
+      if (dx < 0.02 && dy < 0.02) controlPost("/api/control/tap", end);
+      else controlPost("/api/control/swipe", { fromX: dragStart.x, fromY: dragStart.y, toX: end.x, toY: end.y, durationMs: 280 });
+      dragStart = null;
+    });
+  }
+  document.querySelectorAll("[data-control-global]").forEach((btn) => {
+    btn.addEventListener("click", () => controlPost("/api/control/global", { action: btn.dataset.controlGlobal }));
+  });
+  if (els.btnScreenSendText) {
+    els.btnScreenSendText.addEventListener("click", async () => {
+      const text = els.screenControlText ? els.screenControlText.value : "";
+      if (!text) return;
+      if (await controlPost("/api/control/text", { text })) els.screenControlText.value = "";
+    });
+  }
+  if (els.screenQuality) {
+    els.screenQuality.addEventListener("change", () => {
+      controlPost("/api/screen/quality", { mode: els.screenQuality.value });
+    });
+  }
+  // Mirror recording: draw the MJPEG image to a canvas, save as WebM.
+  let mirrorRecording = null;
+  function toggleMirrorRecording() {
+    if (mirrorRecording) { mirrorRecording.recorder.stop(); return; }
+    const img = els.screenMirrorImg;
+    if (!img || img.hidden || !img.naturalWidth) { toast("Pehle mirror Start karo, phir Record dabao"); return; }
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+    const ctx2d = canvas.getContext("2d");
+    const drawTimer = setInterval(() => {
+      if (img.naturalWidth && canvas.width !== img.naturalWidth) {
+        canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+      }
+      try { ctx2d.drawImage(img, 0, 0, canvas.width, canvas.height); } catch (e) {}
+    }, 50);
+    const stream = canvas.captureStream(20);
+    if (screenSound && screenSound.ctx) {
+      try {
+        const dest = screenSound.ctx.createMediaStreamDestination();
+        screenSound.recordDest = dest;
+        dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+      } catch (e) {}
+    }
+    const chunks = [];
+    const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      clearInterval(drawTimer);
+      mirrorRecording = null;
+      if (els.btnScreenRecord) els.btnScreenRecord.textContent = "Record";
+      const blob = new Blob(chunks, { type: "video/webm" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "AirMedia-Mirror-" + new Date().toISOString().slice(0, 19).replace(/[:T]/g, "-") + ".webm";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      toast("Recording save ho gayi", "ok");
+    };
+    mirrorRecording = { recorder, drawTimer };
+    recorder.start(500);
+    if (els.btnScreenRecord) els.btnScreenRecord.textContent = "Stop recording";
+    toast("Recording chal rahi hai…", "ok");
+  }
+  if (els.btnScreenRecord) els.btnScreenRecord.addEventListener("click", toggleMirrorRecording);
 
   async function setSection(section) {
     state.section = section;

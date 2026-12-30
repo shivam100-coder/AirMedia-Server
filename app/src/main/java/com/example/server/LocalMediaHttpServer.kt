@@ -7,6 +7,7 @@ import com.example.model.MediaCategory
 import com.example.model.MediaItem
 import com.example.model.PaginationInfo
 import com.example.security.PairingManager
+import com.example.service.ControlAccessibilityService
 import com.example.service.ScreenMirrorManager
 import com.example.security.PairingResult
 import org.json.JSONArray
@@ -234,6 +235,8 @@ class LocalMediaHttpServer(
                 val data = JSONObject()
                     .put("active", ScreenMirrorManager.active.value)
                     .put("audio", ScreenMirrorManager.audioActive)
+                    .put("quality", ScreenMirrorManager.qualityMode)
+                    .put("control", ControlAccessibilityService.isEnabled)
                 writeJson(out, 200, "OK", successJson(data, "Screen mirror status."), origin, isHead)
             }
             path == "/api/screen/stream" && req.method == "GET" -> {
@@ -249,6 +252,28 @@ class LocalMediaHttpServer(
                     return
                 }
                 handleScreenAudio(out, origin)
+            }
+            path == "/api/screen/quality" && req.method == "POST" -> {
+                if (!isAuthorized(req, allowTicket = false)) {
+                    writeUnauthorized(out, origin, false)
+                    return
+                }
+                val json = try {
+                    if (req.body.isBlank()) JSONObject() else JSONObject(req.body)
+                } catch (_: Exception) {
+                    JSONObject()
+                }
+                ScreenMirrorManager.setQualityMode(json.optString("mode", "smooth"))
+                val data = JSONObject().put("quality", ScreenMirrorManager.qualityMode)
+                writeJson(out, 200, "OK", successJson(data, "Mirror quality updated."), origin, false)
+            }
+            path.startsWith("/api/control/") && req.method == "POST" -> {
+                // Phone control: full session token only, never a media ticket.
+                if (!isAuthorized(req, allowTicket = false)) {
+                    writeUnauthorized(out, origin, false)
+                    return
+                }
+                handleControl(path.removePrefix("/api/control/"), req, out, origin)
             }
             path.startsWith("/api/") || path.startsWith("/media/") -> {
                 writeJson(out, 404, "Not Found", errorJson("NOT_FOUND", "Endpoint not found."), origin, isHead)
@@ -653,6 +678,54 @@ class LocalMediaHttpServer(
         } finally {
             ScreenMirrorManager.unsubscribeAudio(subscriber)
         }
+    }
+
+    private fun handleControl(
+        action: String,
+        req: HttpRequest,
+        out: BufferedOutputStream,
+        origin: String?
+    ) {
+        val service = ControlAccessibilityService.instance
+        if (service == null) {
+            writeJson(
+                out, 409, "Conflict",
+                errorJson(
+                    "CONTROL_NOT_ENABLED",
+                    "Phone control is off. On the phone, open AirMedia and tap Enable phone control, then switch on AirMedia Phone Control in Accessibility settings."
+                ),
+                origin, false
+            )
+            return
+        }
+        val json = try {
+            if (req.body.isBlank()) JSONObject() else JSONObject(req.body)
+        } catch (_: Exception) {
+            JSONObject()
+        }
+        val ok = when (action) {
+            "tap" -> service.tap(
+                json.optDouble("x", 0.5).toFloat(),
+                json.optDouble("y", 0.5).toFloat()
+            )
+            "swipe" -> service.swipe(
+                json.optDouble("fromX", 0.5).toFloat(),
+                json.optDouble("fromY", 0.5).toFloat(),
+                json.optDouble("toX", 0.5).toFloat(),
+                json.optDouble("toY", 0.5).toFloat(),
+                json.optLong("durationMs", 250)
+            )
+            "global" -> service.globalAction(json.optString("action", ""))
+            "text" -> service.typeText(json.optString("text", ""))
+            else -> false
+        }
+        val data = JSONObject().put("done", ok)
+        writeJson(
+            out, if (ok) 200 else 400, if (ok) "OK" else "Bad Request",
+            if (ok) successJson(data, "Done.")
+            else errorJson("CONTROL_FAILED", "Phone could not do that action."),
+            origin, false
+        )
     }
 
     private fun handleStaticAsset(rawPath: String, out: BufferedOutputStream, origin: String?, isHead: Boolean) {

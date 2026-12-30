@@ -97,6 +97,7 @@ fun DashboardScreen(
     onRevokeAllClients: () -> Unit,
     onStartScreenMirror: () -> Unit = {},
     onStopScreenMirror: () -> Unit = {},
+    onOpenControlSettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val status = uiState.serverStatus
@@ -315,6 +316,15 @@ fun DashboardScreen(
                             } else {
                                 "Show this phone's screen live on the laptop dashboard, so you can watch any app there without downloading. Start the server first, then tap Start mirror and allow screen capture."
                             },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = onOpenControlSettings,
+                            modifier = Modifier.fillMaxWidth().testTag("enable_phone_control_button")
+                        ) { Text("Enable phone control (laptop se phone chalana)") }
+                        Text(
+                            text = "Phone control ke liye Accessibility settings me AirMedia Phone Control ON karo. Phir laptop dashboard se click, scroll aur type kar sakoge.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
