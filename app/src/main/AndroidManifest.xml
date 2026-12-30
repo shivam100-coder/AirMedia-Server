@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Needed by Android for capturing playback audio during screen mirror -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- MediaStore discovery for personal wireless media server -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />

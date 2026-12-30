@@ -231,7 +231,9 @@ class LocalMediaHttpServer(
                     writeUnauthorized(out, origin, isHead)
                     return
                 }
-                val data = JSONObject().put("active", ScreenMirrorManager.active.value)
+                val data = JSONObject()
+                    .put("active", ScreenMirrorManager.active.value)
+                    .put("audio", ScreenMirrorManager.audioActive)
                 writeJson(out, 200, "OK", successJson(data, "Screen mirror status."), origin, isHead)
             }
             path == "/api/screen/stream" && req.method == "GET" -> {
@@ -240,6 +242,13 @@ class LocalMediaHttpServer(
                     return
                 }
                 handleScreenStream(out, origin)
+            }
+            path == "/api/screen/audio" && req.method == "GET" -> {
+                if (!isAuthorized(req, allowTicket = true)) {
+                    writeUnauthorized(out, origin, false)
+                    return
+                }
+                handleScreenAudio(out, origin)
             }
             path.startsWith("/api/") || path.startsWith("/media/") -> {
                 writeJson(out, 404, "Not Found", errorJson("NOT_FOUND", "Endpoint not found."), origin, isHead)
@@ -618,6 +627,31 @@ class LocalMediaHttpServer(
             out.write(frame)
             out.write("\r\n".toByteArray(Charsets.US_ASCII))
             out.flush()
+        }
+    }
+
+    /** Live phone playback audio as raw PCM (48 kHz, stereo, 16-bit LE). */
+    private fun handleScreenAudio(out: BufferedOutputStream, origin: String?) {
+        val headers = StringBuilder()
+        headers.append("HTTP/1.1 200 OK\r\n")
+        headers.append("Content-Type: audio/L16;rate=48000;channels=2\r\n")
+        headers.append("Cache-Control: no-store, no-cache, must-revalidate\r\n")
+        headers.append("Connection: close\r\n")
+        headers.appendCorsHeaders(origin)
+        headers.append("\r\n")
+        out.write(headers.toString().toByteArray(Charsets.US_ASCII))
+        out.flush()
+
+        val subscriber = ScreenMirrorManager.subscribeAudio()
+        try {
+            while (ScreenMirrorManager.active.value) {
+                val chunk = subscriber.queue.poll(5, java.util.concurrent.TimeUnit.SECONDS)
+                    ?: continue
+                out.write(chunk)
+                out.flush()
+            }
+        } finally {
+            ScreenMirrorManager.unsubscribeAudio(subscriber)
         }
     }
 

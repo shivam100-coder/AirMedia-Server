@@ -148,6 +148,17 @@ fun AirMediaApp(
         }
     }
 
+    val mirrorAudioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        // Continue to screen capture whether audio was allowed or not;
+        // without it the mirror simply has no laptop sound.
+        val projectionManager = context.getSystemService(
+            Context.MEDIA_PROJECTION_SERVICE
+        ) as MediaProjectionManager
+        screenMirrorLauncher.launch(projectionManager.createScreenCaptureIntent())
+    }
+
     val documentFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { treeUri ->
@@ -393,12 +404,23 @@ fun AirMediaApp(
                                 onRequestPermissions = ::requestPermissionsFlow,
                                 onOpenAppSettings = ::openAppSettings,
                                 onStartScreenMirror = {
-                                    val projectionManager = context.getSystemService(
-                                        Context.MEDIA_PROJECTION_SERVICE
-                                    ) as MediaProjectionManager
-                                    screenMirrorLauncher.launch(
-                                        projectionManager.createScreenCaptureIntent()
-                                    )
+                                    val audioGranted = androidx.core.content.ContextCompat
+                                        .checkSelfPermission(
+                                            context,
+                                            Manifest.permission.RECORD_AUDIO
+                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                    if (audioGranted) {
+                                        val projectionManager = context.getSystemService(
+                                            Context.MEDIA_PROJECTION_SERVICE
+                                        ) as MediaProjectionManager
+                                        screenMirrorLauncher.launch(
+                                            projectionManager.createScreenCaptureIntent()
+                                        )
+                                    } else {
+                                        mirrorAudioPermissionLauncher.launch(
+                                            Manifest.permission.RECORD_AUDIO
+                                        )
+                                    }
                                 },
                                 onStopScreenMirror = {
                                     com.example.service.ScreenMirrorService.stop(context)

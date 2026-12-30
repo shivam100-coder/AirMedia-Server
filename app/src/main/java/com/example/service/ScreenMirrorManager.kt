@@ -6,14 +6,20 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioPlaybackCaptureConfiguration
+import android.media.AudioRecord
 import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.DisplayMetrics
 import android.view.WindowManager
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.LinkedBlockingQueue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,6 +40,106 @@ object ScreenMirrorManager {
     private val frameLock = Object()
     @Volatile private var latestFrame: ByteArray? = null
     @Volatile private var frameSequence: Long = 0L
+
+    /** One dashboard listener receiving live PCM audio chunks. */
+    class AudioSubscriber {
+        val queue = LinkedBlockingQueue<ByteArray>(96)
+    }
+
+    private val audioSubscribers = mutableSetOf<AudioSubscriber>()
+    @Volatile var audioActive: Boolean = false
+        private set
+    private var audioRecord: AudioRecord? = null
+    private var audioThread: Thread? = null
+    @Volatile private var audioRunning: Boolean = false
+
+    fun subscribeAudio(): AudioSubscriber {
+        val subscriber = AudioSubscriber()
+        synchronized(audioSubscribers) { audioSubscribers.add(subscriber) }
+        return subscriber
+    }
+
+    fun unsubscribeAudio(subscriber: AudioSubscriber) {
+        synchronized(audioSubscribers) { audioSubscribers.remove(subscriber) }
+    }
+
+    /**
+     * Captures other apps' playback audio (Android 10+) so the laptop can
+     * play the movie sound too. Apps may opt out of playback capture; in
+     * that case the stream is silent and cannot be forced.
+     */
+    private fun startAudioCapture(mediaProjection: MediaProjection) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        try {
+            val captureConfig = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
+                .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
+                .addMatchingUsage(AudioAttributes.USAGE_GAME)
+                .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
+                .build()
+            val format = AudioFormat.Builder()
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setSampleRate(48000)
+                .setChannelMask(AudioFormat.CHANNEL_IN_STEREO)
+                .build()
+            val minBuffer = AudioRecord.getMinBufferSize(
+                48000,
+                AudioFormat.CHANNEL_IN_STEREO,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+            val record = AudioRecord.Builder()
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(maxOf(minBuffer, 16384))
+                .setAudioPlaybackCaptureConfig(captureConfig)
+                .build()
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                record.release()
+                return
+            }
+            audioRecord = record
+            record.startRecording()
+            audioRunning = true
+            audioActive = true
+            audioThread = Thread {
+                val buffer = ByteArray(8192)
+                while (audioRunning) {
+                    val read = try {
+                        record.read(buffer, 0, buffer.size)
+                    } catch (_: Exception) {
+                        -1
+                    }
+                    if (read <= 0) {
+                        if (!audioRunning) break
+                        continue
+                    }
+                    val chunk = buffer.copyOf(read)
+                    synchronized(audioSubscribers) {
+                        for (subscriber in audioSubscribers) {
+                            if (!subscriber.queue.offer(chunk)) {
+                                subscriber.queue.poll()
+                                subscriber.queue.offer(chunk)
+                            }
+                        }
+                    }
+                }
+            }.apply {
+                name = "AirMediaScreenAudio"
+                isDaemon = true
+                start()
+            }
+        } catch (_: Exception) {
+            audioActive = false
+        }
+    }
+
+    private fun stopAudioCapture() {
+        audioRunning = false
+        audioActive = false
+        try { audioRecord?.stop() } catch (_: Exception) {}
+        try { audioRecord?.release() } catch (_: Exception) {}
+        audioRecord = null
+        audioThread = null
+        synchronized(audioSubscribers) { audioSubscribers.clear() }
+    }
 
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -122,6 +228,7 @@ object ScreenMirrorManager {
                 null,
                 handler
             )
+            startAudioCapture(mediaProjection)
             _active.value = true
             true
         } catch (_: Exception) {
@@ -140,6 +247,7 @@ object ScreenMirrorManager {
 
     private fun stopInternal() {
         _active.value = false
+        stopAudioCapture()
         try { virtualDisplay?.release() } catch (_: Exception) {}
         virtualDisplay = null
         try { imageReader?.close() } catch (_: Exception) {}

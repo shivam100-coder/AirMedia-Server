@@ -112,6 +112,7 @@
     screenMirrorStatus: document.getElementById("screenMirrorStatus"),
     screenMirrorWrap: document.getElementById("screenMirrorWrap"),
     btnScreenFullscreen: document.getElementById("btnScreenFullscreen"),
+    btnScreenSound: document.getElementById("btnScreenSound"),
     settingsServerUrl: document.getElementById("settingsServerUrl"),
     btnSettingsTest: document.getElementById("btnSettingsTest"),
     btnSettingsSaveUrl: document.getElementById("btnSettingsSaveUrl"),
@@ -526,6 +527,7 @@
     if (screenMirrorTimer) clearInterval(screenMirrorTimer);
     screenMirrorTimer = null;
     if (els.screenMirrorImg) els.screenMirrorImg.removeAttribute("src");
+    stopScreenSound();
   }
   if (els.btnScreenFullscreen) {
     els.btnScreenFullscreen.addEventListener("click", () => {
@@ -534,6 +536,65 @@
       }
     });
   }
+
+
+  // Screen mirror sound: raw PCM from /api/screen/audio via WebAudio.
+  let screenSound = null;
+  async function toggleScreenSound() {
+    if (screenSound) { stopScreenSound(); return; }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) { toast("This browser cannot play mirror sound"); return; }
+    const ctx = new AudioCtx({ sampleRate: 48000 });
+    const controller = new AbortController();
+    screenSound = { ctx, controller, nextTime: 0 };
+    if (els.btnScreenSound) els.btnScreenSound.textContent = "Sound on laptop: On";
+    try {
+      const res = await fetch(buildMediaUrl("/api/screen/audio"), { signal: controller.signal });
+      if (!res.ok || !res.body) throw new Error("audio stream failed");
+      const reader = res.body.getReader();
+      let leftover = new Uint8Array(0);
+      while (screenSound && screenSound.controller === controller) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || !value.length) continue;
+        const merged = new Uint8Array(leftover.length + value.length);
+        merged.set(leftover); merged.set(value, leftover.length);
+        const usable = merged.length - (merged.length % 4);
+        leftover = merged.slice(usable);
+        if (!usable) continue;
+        const frames = usable / 4;
+        const buffer = ctx.createBuffer(2, frames, 48000);
+        const left = buffer.getChannelData(0);
+        const right = buffer.getChannelData(1);
+        const view = new DataView(merged.buffer, merged.byteOffset, usable);
+        for (let i = 0; i < frames; i++) {
+          left[i] = view.getInt16(i * 4, true) / 32768;
+          right[i] = view.getInt16(i * 4 + 2, true) / 32768;
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+        const startAt = Math.max(ctx.currentTime + 0.25, screenSound.nextTime || 0);
+        source.start(startAt);
+        screenSound.nextTime = startAt + buffer.duration;
+      }
+    } catch (e) {
+      if (screenSound && screenSound.controller === controller) {
+        toast("Mirror sound stopped. Start mirror on the phone, then try again.");
+      }
+    } finally {
+      if (screenSound && screenSound.controller === controller) stopScreenSound();
+    }
+  }
+  function stopScreenSound() {
+    if (!screenSound) return;
+    const current = screenSound;
+    screenSound = null;
+    try { current.controller.abort(); } catch (e) {}
+    try { current.ctx.close(); } catch (e) {}
+    if (els.btnScreenSound) els.btnScreenSound.textContent = "Sound on laptop: Off";
+  }
+  if (els.btnScreenSound) els.btnScreenSound.addEventListener("click", toggleScreenSound);
 
   async function setSection(section) {
     state.section = section;
