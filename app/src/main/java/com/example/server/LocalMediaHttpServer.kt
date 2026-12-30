@@ -176,6 +176,19 @@ class LocalMediaHttpServer(
                 }
                 handleMediaList(req, out, origin, isHead)
             }
+            path.startsWith("/api/media/") && req.method == "DELETE" -> {
+                // Destructive action: full session token only, never a media ticket.
+                if (!isAuthorized(req, allowTicket = false)) {
+                    writeUnauthorized(out, origin, false)
+                    return
+                }
+                val id = MediaIdValidator.parsePositiveId(path.removePrefix("/api/media/"))
+                if (id == null) {
+                    writeJson(out, 400, "Bad Request", errorJson("INVALID_ID", "Invalid media identifier."), origin, false)
+                    return
+                }
+                handleDeleteMedia(id, out, origin)
+            }
             path.startsWith("/api/media/") && (req.method == "GET" || isHead) -> {
                 if (!isAuthorized(req, allowTicket = true)) {
                     writeUnauthorized(out, origin, isHead)
@@ -411,6 +424,36 @@ class LocalMediaHttpServer(
         writeJson(out, 200, "OK", successJson(mediaItemToJson(item), "Media details retrieved."), origin, isHead)
     }
 
+    private fun handleDeleteMedia(id: Long, out: BufferedOutputStream, origin: String?) {
+        when (val result = mediaRepository.deleteMedia(id)) {
+            is com.example.data.DeleteResult.Deleted -> {
+                val data = JSONObject().apply {
+                    put("id", id)
+                    put("status", "deleted")
+                }
+                writeJson(out, 200, "OK", successJson(data, "Deleted from phone."), origin, false)
+            }
+            is com.example.data.DeleteResult.NeedsPhoneConfirmation -> {
+                val data = JSONObject().apply {
+                    put("id", id)
+                    put("status", "needs_phone_confirmation")
+                    put("name", result.item.displayName)
+                }
+                writeJson(
+                    out, 202, "Accepted",
+                    successJson(data, "Confirm delete inside the AirMedia app on the phone."),
+                    origin, false
+                )
+            }
+            is com.example.data.DeleteResult.NotFound -> {
+                writeJson(out, 404, "Not Found", errorJson("MEDIA_NOT_FOUND", "Media item not found or removed."), origin, false)
+            }
+            is com.example.data.DeleteResult.Failed -> {
+                writeJson(out, 403, "Forbidden", errorJson("DELETE_FAILED", result.message), origin, false)
+            }
+        }
+    }
+
     private fun handleThumbnail(id: Long, out: BufferedOutputStream, origin: String?, isHead: Boolean) {
         val bytes = mediaRepository.getThumbnailBytes(id)
         if (bytes == null || bytes.isEmpty()) {
@@ -592,7 +635,7 @@ class LocalMediaHttpServer(
             append("HTTP/1.1 204 No Content\r\n")
             appendCorsHeaders(origin)
             if (origin != null) {
-                append("Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS\r\n")
+                append("Access-Control-Allow-Methods: GET, HEAD, POST, DELETE, OPTIONS\r\n")
                 append("Access-Control-Allow-Headers: Content-Type, Authorization, Range\r\n")
                 append("Access-Control-Max-Age: 86400\r\n")
                 if (req.header("access-control-request-private-network").equals("true", ignoreCase = true)) {

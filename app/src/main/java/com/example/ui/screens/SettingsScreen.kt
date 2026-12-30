@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.model.ServerConfig
 import com.example.model.ServerRuntimeStatus
 import com.example.ui.AirMediaUiState
@@ -80,6 +81,8 @@ fun SettingsScreen(
     onClearThumbCache: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onShowMessage: (String) -> Unit,
+    onCheckForUpdate: () -> Unit = {},
+    onDownloadUpdate: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showPortDialog by remember { mutableStateOf(false) }
@@ -401,6 +404,53 @@ fun SettingsScreen(
                 }
             }
 
+            // App Update Card
+            item {
+                SettingsGroupCard(title = "App Update") {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(Icons.Outlined.Info, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(20.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Current version ${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = uiState.updateMessage
+                                    ?: "Tap check to see if a new version is available.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (uiState.updateInfo != null && uiState.updateInfo.notes.isNotBlank()) {
+                                Text(
+                                    text = uiState.updateInfo.notes,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    if (uiState.updateInfo != null) {
+                        Button(
+                            onClick = onDownloadUpdate,
+                            modifier = Modifier.fillMaxWidth().testTag("download_update_button")
+                        ) {
+                            Text("Download update ${uiState.updateInfo.versionName}")
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onCheckForUpdate,
+                            enabled = !uiState.updateChecking,
+                            modifier = Modifier.fillMaxWidth().testTag("check_update_button")
+                        ) {
+                            Text(if (uiState.updateChecking) "Checking…" else "Check for update")
+                        }
+                    }
+                }
+            }
+
             // Privacy & About Card
             item {
                 SettingsGroupCard(title = "Privacy & About") {
@@ -434,7 +484,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Outlined.Info, contentDescription = null, tint = CyanPrimary, modifier = Modifier.size(20.dp))
                         Text(
-                            text = "AirMedia Server v1.0.0 • Embedded HTTP/1.1 Range Server + MediaStore",
+                            text = "AirMedia Server v${BuildConfig.VERSION_NAME} • Embedded HTTP/1.1 Range Server + MediaStore",
                             style = MaterialTheme.typography.bodySmall.copy(fontFamily = MonoFontFamily),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

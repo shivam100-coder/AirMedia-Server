@@ -124,6 +124,7 @@
     videoErrorBanner: document.getElementById("videoErrorBanner"),
     btnVideoDownload: document.getElementById("btnVideoDownload"),
     btnVideoFav: document.getElementById("btnVideoFav"),
+    btnVideoDelete: document.getElementById("btnVideoDelete"),
     btnCloseVideo: document.getElementById("btnCloseVideo"),
     btnPrevVideo: document.getElementById("btnPrevVideo"),
     btnNextVideo: document.getElementById("btnNextVideo"),
@@ -142,6 +143,7 @@
     photoLoading: document.getElementById("photoLoading"),
     btnPhotoDownload: document.getElementById("btnPhotoDownload"),
     btnPhotoFav: document.getElementById("btnPhotoFav"),
+    btnPhotoDelete: document.getElementById("btnPhotoDelete"),
     btnZoomOut: document.getElementById("btnZoomOut"),
     btnZoomReset: document.getElementById("btnZoomReset"),
     btnZoomIn: document.getElementById("btnZoomIn"),
@@ -154,6 +156,7 @@
     docTitle: document.getElementById("docTitle"),
     docMeta: document.getElementById("docMeta"),
     btnDocFav: document.getElementById("btnDocFav"),
+    btnDocDelete: document.getElementById("btnDocDelete"),
     btnDocOpenTab: document.getElementById("btnDocOpenTab"),
     btnDocDownload: document.getElementById("btnDocDownload"),
     btnCloseDoc: document.getElementById("btnCloseDoc"),
@@ -657,6 +660,64 @@
     }
   }
 
+  // Delete from dashboard: removes the file from the phone itself.
+  // Photos/videos/audio may need one confirmation tap inside the phone app
+  // (Android rule); PDFs/documents delete directly.
+  async function deleteMediaItem(item, triggerBtn) {
+    if (!item) return;
+    const ok = window.confirm(
+      `Delete "${item.name}" from your phone permanently?\n\nThis removes the original file from the phone, not just from this list.`
+    );
+    if (!ok) return;
+    if (triggerBtn) triggerBtn.disabled = true;
+    try {
+      const res = await apiFetch(`/api/media/${item.id}`, { method: "DELETE" });
+      const status = res.data && res.data.status;
+      if (status === "needs_phone_confirmation") {
+        toast("Confirm on your phone: open the AirMedia app and tap Allow delete", "info");
+        pollUntilDeleted(item);
+      } else {
+        onItemDeleted(item);
+      }
+    } catch (err) {
+      toast(err.message || "Delete failed", "err");
+    } finally {
+      if (triggerBtn) triggerBtn.disabled = false;
+    }
+  }
+
+  function pollUntilDeleted(item) {
+    let tries = 0;
+    const timer = setInterval(async () => {
+      tries += 1;
+      if (tries > 40) { clearInterval(timer); return; }
+      try {
+        await apiFetch(`/api/media/${item.id}`);
+      } catch (err) {
+        // Item is gone from the phone once the detail request fails with 404.
+        if (String(err.message || "").toLowerCase().includes("not found") ||
+            String(err.message || "").toLowerCase().includes("unavailable")) {
+          clearInterval(timer);
+          onItemDeleted(item);
+        }
+      }
+    }, 3000);
+  }
+
+  function onItemDeleted(item) {
+    state.favorites = state.favorites.filter((it) => it.id !== item.id);
+    state.recent = state.recent.filter((it) => it.id !== item.id);
+    delete state.resumeMap[item.id];
+    saveJson(STORAGE_KEYS.FAVORITES, state.favorites);
+    saveJson(STORAGE_KEYS.RECENT, state.recent);
+    saveJson(STORAGE_KEYS.RESUME, state.resumeMap);
+    if (!els.photoModal.hidden) closePhotoModal();
+    if (!els.videoModal.hidden) closeVideoModal();
+    if (!els.docModal.hidden) closeDocumentModal();
+    toast(`Deleted from phone: ${item.name}`, "ok");
+    loadCurrentSection();
+  }
+
   function renderMediaGrid(container, items, emptyMessage, allowRemoveRecent = false) {
     container.textContent = "";
     if (!items || items.length === 0) {
@@ -770,6 +831,16 @@
 
       body.appendChild(title);
       body.appendChild(meta);
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "card-delete-btn";
+      deleteBtn.textContent = "Delete from phone";
+      deleteBtn.title = "Delete this file from the phone";
+      deleteBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteMediaItem(item, deleteBtn);
+      });
+      body.appendChild(deleteBtn);
       card.appendChild(thumbWrap);
       card.appendChild(body);
       card.addEventListener("click", () => openMediaItem(item, items));
@@ -953,9 +1024,13 @@
     els.btnPhotoDownload.setAttribute("download", item.name);
     els.photoLoading.textContent = "Loading original…";
     els.photoLoading.hidden = false;
+    els.photoModalCard.style.width = "";
     els.photoModal.hidden = false;
 
-    els.photoElement.onload = () => { els.photoLoading.hidden = true; };
+    els.photoElement.onload = () => {
+      els.photoLoading.hidden = true;
+      fitPhotoCardToRatio();
+    };
     els.photoElement.onerror = () => {
       els.photoLoading.hidden = false;
       els.photoLoading.textContent = "Could not load original photo.";
@@ -964,6 +1039,19 @@
 
     els.btnPrevPhoto.disabled = state.photoIndex <= 0;
     els.btnNextPhoto.disabled = state.photoIndex < 0 || state.photoIndex >= state.photoList.length - 1;
+  }
+
+  // Size the preview card from the photo's own aspect ratio, so a portrait
+  // photo opens in a tall card and a landscape photo in a wide card.
+  function fitPhotoCardToRatio() {
+    const img = els.photoElement;
+    if (!img.naturalWidth || !img.naturalHeight) return;
+    const ratio = img.naturalWidth / img.naturalHeight;
+    const stageH = window.innerHeight * 0.74;
+    const maxW = Math.min(1140, window.innerWidth * 0.96);
+    const minW = Math.min(680, maxW);
+    const idealW = stageH * ratio;
+    els.photoModalCard.style.width = `${Math.round(Math.max(minW, Math.min(maxW, idealW)))}px`;
   }
 
   function closePhotoModal() {
@@ -1247,6 +1335,9 @@
     els.btnVideoFav.textContent = active ? "♥" : "♡";
     els.btnVideoFav.classList.toggle("active", active);
   });
+  els.btnVideoDelete.addEventListener("click", () => {
+    deleteMediaItem(state.videoList[state.videoIndex], els.btnVideoDelete);
+  });
   els.btnPrevVideo.addEventListener("click", () => {
     if (state.videoIndex > 0) { state.videoIndex--; openVideoModal(state.videoList[state.videoIndex]); }
   });
@@ -1273,6 +1364,9 @@
     const active = toggleFavorite(item);
     els.btnPhotoFav.textContent = active ? "♥" : "♡";
     els.btnPhotoFav.classList.toggle("active", active);
+  });
+  els.btnPhotoDelete.addEventListener("click", () => {
+    deleteMediaItem(state.photoList[state.photoIndex], els.btnPhotoDelete);
   });
   els.btnZoomIn.addEventListener("click", () => adjustPhotoZoom(0.35));
   els.btnZoomOut.addEventListener("click", () => adjustPhotoZoom(-0.35));
@@ -1368,6 +1462,9 @@
 
   // Document Modal Controls
   els.btnCloseDoc.addEventListener("click", closeDocumentModal);
+  els.btnDocDelete.addEventListener("click", () => {
+    deleteMediaItem(activeDocItem, els.btnDocDelete);
+  });
   els.btnDocFav.addEventListener("click", () => {
     if (!activeDocItem) return;
     const active = toggleFavorite(activeDocItem);

@@ -8,6 +8,9 @@ import android.os.PowerManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.NetworkInfo
+import com.example.data.PendingDeleteRequest
+import com.example.data.UpdateChecker
+import com.example.data.UpdateInfo
 import com.example.model.MediaCategory
 import com.example.model.MediaItem
 import com.example.model.MediaStats
@@ -39,7 +42,12 @@ data class AirMediaUiState(
     val mediaPreviewItems: List<MediaItem> = emptyList(),
     val selectedMediaCategory: MediaCategory? = null,
     val isLoadingMedia: Boolean = false,
-    val hasAttemptedAutoStart: Boolean = false
+    val hasAttemptedAutoStart: Boolean = false,
+    val pendingDeletes: List<PendingDeleteRequest> = emptyList(),
+    val updateInfo: UpdateInfo? = null,
+    val updateChecking: Boolean = false,
+    val updateMessage: String? = null,
+    val updateDismissed: Boolean = false
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -56,10 +64,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         networkMonitor.startMonitoring()
         refreshSystemSnapshot()
+        checkForUpdate(manual = false)
 
         viewModelScope.launch {
             ServerRuntimeHolder.status.collect { status ->
                 _uiState.update { it.copy(serverStatus = status) }
+            }
+        }
+
+        viewModelScope.launch {
+            mediaRepo.pendingDeletes.collect { pending ->
+                _uiState.update { it.copy(pendingDeletes = pending) }
             }
         }
 
@@ -221,11 +236,48 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun checkForUpdate(manual: Boolean) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(updateChecking = true) }
+            val info = UpdateChecker.checkForUpdate()
+            _uiState.update {
+                it.copy(
+                    updateChecking = false,
+                    updateInfo = info,
+                    updateDismissed = if (info != null && manual) false else it.updateDismissed,
+                    updateMessage = when {
+                        info != null -> "New version ${info.versionName} is available."
+                        manual -> "You already have the latest version."
+                        else -> it.updateMessage
+                    }
+                )
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        _uiState.update { it.copy(updateDismissed = true) }
+    }
+
+    fun dismissPendingDelete(id: Long) {
+        mediaRepo.dismissPendingDelete(id)
+    }
+
+    fun onPendingDeleteResult(id: Long, confirmed: Boolean) {
+        if (confirmed) {
+            mediaRepo.onPendingDeleteConfirmed(id)
+        } else {
+            mediaRepo.dismissPendingDelete(id)
+        }
+        refreshMediaLibrary()
+    }
+
     fun addDocumentFolder(treeUri: Uri) {
         try {
+            // Read + write, so PDFs/documents can also be deleted from the dashboard.
             appContext.contentResolver.takePersistableUriPermission(
                 treeUri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             )
         } catch (_: SecurityException) {
             // Some providers may not support persistable flags; still store for current access if readable
@@ -239,7 +291,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         try {
             appContext.contentResolver.releasePersistableUriPermission(
                 Uri.parse(uriString),
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             )
         } catch (_: Exception) {
             // Ignore if permission was already revoked externally

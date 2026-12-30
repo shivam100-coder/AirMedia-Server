@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.Manifest
+import android.app.RecoverableSecurityException
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
@@ -28,6 +29,9 @@ import com.example.model.PermissionState
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 data class OpenMediaStream(
     val pfd: ParcelFileDescriptor,
@@ -36,6 +40,21 @@ data class OpenMediaStream(
     val displayName: String,
     val isDocument: Boolean = false
 )
+
+data class PendingDeleteRequest(
+    val id: Long,
+    val uri: Uri,
+    val displayName: String,
+    val category: MediaCategory,
+    val requestedAtMs: Long
+)
+
+sealed interface DeleteResult {
+    data object Deleted : DeleteResult
+    data class NeedsPhoneConfirmation(val item: MediaItem) : DeleteResult
+    data object NotFound : DeleteResult
+    data class Failed(val message: String) : DeleteResult
+}
 
 private data class DocumentEntry(
     val id: Long,
@@ -68,6 +87,87 @@ class MediaRepository(
 
     // Maps synthetic document ID -> SAF document URI + metadata (never exposed to browser)
     private val documentEntries = ConcurrentHashMap<Long, DocumentEntry>()
+
+    // Deletes waiting for the phone owner's confirmation inside the app.
+    // Android does not let an app silently delete photos/videos it did not
+    // create; the owner confirms once and the file is removed from the phone.
+    private val _pendingDeletes = MutableStateFlow<List<PendingDeleteRequest>>(emptyList())
+    val pendingDeletes: StateFlow<List<PendingDeleteRequest>> = _pendingDeletes.asStateFlow()
+
+    fun deleteMedia(id: Long): DeleteResult {
+        if (id <= 0L) return DeleteResult.NotFound
+
+        if (id >= DOCUMENT_ID_BASE) {
+            val entry = documentEntries[id] ?: run {
+                scanDocuments()
+                documentEntries[id]
+            } ?: return DeleteResult.NotFound
+            return try {
+                if (DocumentsContract.deleteDocument(resolver, entry.uri)) {
+                    documentEntries.remove(id)
+                    thumbnailCache.remove(id)
+                    DeleteResult.Deleted
+                } else {
+                    DeleteResult.Failed(
+                        "Could not delete this document. In the phone app, remove the Documents folder and select it again to allow deleting."
+                    )
+                }
+            } catch (_: SecurityException) {
+                DeleteResult.Failed(
+                    "Documents folder is read-only. In the phone app, remove the Documents folder and select it again to allow deleting."
+                )
+            } catch (e: Exception) {
+                DeleteResult.Failed("Delete failed: ${e.message ?: "unknown error"}")
+            }
+        }
+
+        val item = getMediaItemById(id) ?: return DeleteResult.NotFound
+        val uri = contentUriFor(item.id, item.category)
+        return try {
+            val rows = resolver.delete(uri, null, null)
+            if (rows > 0) {
+                thumbnailCache.remove(id)
+                lastCategoryMap = lastCategoryMap - id
+                DeleteResult.Deleted
+            } else if (getMediaItemById(id) == null) {
+                DeleteResult.NotFound
+            } else {
+                queuePendingDelete(item, uri)
+            }
+        } catch (_: RecoverableSecurityException) {
+            queuePendingDelete(item, uri)
+        } catch (_: SecurityException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                queuePendingDelete(item, uri)
+            } else {
+                DeleteResult.Failed("Android did not allow deleting this file.")
+            }
+        } catch (e: Exception) {
+            DeleteResult.Failed("Delete failed: ${e.message ?: "unknown error"}")
+        }
+    }
+
+    private fun queuePendingDelete(item: MediaItem, uri: Uri): DeleteResult {
+        val request = PendingDeleteRequest(
+            id = item.id,
+            uri = uri,
+            displayName = item.displayName,
+            category = item.category,
+            requestedAtMs = System.currentTimeMillis()
+        )
+        _pendingDeletes.value = _pendingDeletes.value.filter { it.id != item.id } + request
+        return DeleteResult.NeedsPhoneConfirmation(item)
+    }
+
+    fun dismissPendingDelete(id: Long) {
+        _pendingDeletes.value = _pendingDeletes.value.filter { it.id != id }
+    }
+
+    fun onPendingDeleteConfirmed(id: Long) {
+        dismissPendingDelete(id)
+        thumbnailCache.remove(id)
+        lastCategoryMap = lastCategoryMap - id
+    }
 
     fun checkMediaPermissionState(): PermissionState {
         return when {

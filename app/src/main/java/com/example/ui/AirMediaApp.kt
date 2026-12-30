@@ -1,15 +1,20 @@
 package com.example.ui
 
 import android.Manifest
+import android.app.Activity
+import android.app.DownloadManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Environment
 import android.os.Build
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
@@ -27,6 +32,8 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.PermMedia
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -38,6 +45,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -114,6 +122,19 @@ fun AirMediaApp(
         }
     }
 
+    var pendingDeleteId by remember { mutableStateOf<Long?>(null) }
+    val deleteConfirmLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        pendingDeleteId?.let { id ->
+            viewModel.onPendingDeleteResult(id, result.resultCode == Activity.RESULT_OK)
+            if (result.resultCode == Activity.RESULT_OK) {
+                scope.launch { snackbarHostState.showSnackbar("Deleted from phone") }
+            }
+        }
+        pendingDeleteId = null
+    }
+
     val documentFolderLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { treeUri ->
@@ -153,6 +174,35 @@ fun AirMediaApp(
         )
     }
 
+    fun downloadUpdate() {
+        val info = uiState.updateInfo ?: return
+        try {
+            val request = DownloadManager.Request(Uri.parse(info.apkUrl)).apply {
+                setTitle("AirMedia Server ${info.versionName}")
+                setDescription("Downloading update…")
+                setMimeType("application/vnd.android.package-archive")
+                setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                )
+                setDestinationInExternalPublicDir(
+                    Environment.DIRECTORY_DOWNLOADS,
+                    "AirMedia-Server-${info.versionName}.apk"
+                )
+            }
+            val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            manager.enqueue(request)
+            viewModel.dismissUpdate()
+            showMessage("Update download started. Tap the notification to install.")
+        } catch (_: Exception) {
+            // Fallback: open the APK link in the browser.
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)))
+            } catch (_: Exception) {
+                showMessage("Could not start update download")
+            }
+        }
+    }
+
     fun openAppSettings() {
         val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
             data = Uri.fromParts("package", context.packageName, null)
@@ -173,6 +223,61 @@ fun AirMediaApp(
 
     fun requestPermissionsFlow() {
         mediaPermissionLauncher.launch(viewModel.requiredMediaPermissions())
+    }
+
+    // Dashboard delete requests for photos/videos/audio land here; Android
+    // asks the phone owner once, then the file is removed from the phone.
+    uiState.pendingDeletes.firstOrNull()?.let { request ->
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissPendingDelete(request.id) },
+            title = { Text("Delete from phone?") },
+            text = {
+                Text(
+                    "The dashboard asked to delete \"${request.displayName}\" from this phone permanently."
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        pendingDeleteId = request.id
+                        val pendingIntent = MediaStore.createDeleteRequest(
+                            context.contentResolver,
+                            listOf(request.uri)
+                        )
+                        deleteConfirmLauncher.launch(
+                            IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                        )
+                    } else {
+                        viewModel.dismissPendingDelete(request.id)
+                    }
+                }) { Text("Allow delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissPendingDelete(request.id) }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    if (uiState.updateInfo != null && !uiState.updateDismissed) {
+        val info = uiState.updateInfo
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissUpdate() },
+            title = { Text("Update available") },
+            text = {
+                Text(
+                    "AirMedia Server ${info.versionName} is available." +
+                        if (info.notes.isNotBlank()) "\n\n${info.notes}" else ""
+                )
+            },
+            confirmButton = {
+                Button(onClick = { downloadUpdate() }) { Text("Download update") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissUpdate() }) { Text("Later") }
+            }
+        )
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -305,7 +410,9 @@ fun AirMediaApp(
                                 onRevokeAllClients = { viewModel.revokeAllClients() },
                                 onClearThumbCache = { viewModel.clearThumbnailCache() },
                                 onOpenBatterySettings = ::openBatterySettings,
-                                onShowMessage = ::showMessage
+                                onShowMessage = ::showMessage,
+                                onCheckForUpdate = { viewModel.checkForUpdate(manual = true) },
+                                onDownloadUpdate = { downloadUpdate() }
                             )
                         }
                     }

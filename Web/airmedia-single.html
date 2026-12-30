@@ -555,6 +555,24 @@ a:hover { text-decoration: underline; }
 }
 .card-fav-btn.active { color: var(--coral); border-color: rgba(244, 63, 94, 0.5); }
 
+.card-delete-btn {
+  margin-top: 6px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(244, 63, 94, 0.45);
+  background: rgba(244, 63, 94, 0.08);
+  color: #fb7185;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.card-delete-btn:hover { background: rgba(244, 63, 94, 0.2); color: #fda4af; }
+.card-delete-btn:disabled { opacity: 0.5; cursor: wait; }
+
+.icon-btn.danger { color: #fb7185; border-color: rgba(244, 63, 94, 0.45); }
+.icon-btn.danger:hover { background: rgba(244, 63, 94, 0.18); color: #fda4af; }
+
 .card-body { padding: 12px; display: flex; flex-direction: column; gap: 4px; }
 .card-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-meta { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -666,10 +684,14 @@ kbd {
 #videoSpeedSelect { height: 34px; font-size: 12px; }
 
 /* Photo Viewer */
-.photo-stage { position: relative; background: #05080c; display: flex; align-items: center; justify-content: center; height: 74vh; overflow: hidden; user-select: none; }
-.photo-frame { width: 100%; height: 100%; overflow: hidden; display: grid; place-items: center; cursor: grab; }
+/* Photo preview always keeps the original aspect ratio: the whole image is
+   fitted inside the stage (never cropped or stretched), whatever its ratio. */
+.photo-stage { position: relative; background: #05080c; display: flex; align-items: center; justify-content: center; height: 74vh; min-height: 0; overflow: hidden; user-select: none; }
+.photo-frame { width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; cursor: grab; }
 .photo-frame.dragging { cursor: grabbing; }
-.photo-frame img { max-width: 100%; max-height: 100%; object-fit: contain; transition: transform 0.12s ease; transform-origin: center center; will-change: transform; }
+.photo-frame img { display: block; width: auto; height: auto; max-width: 100%; max-height: 100%; object-fit: contain; transition: transform 0.12s ease; transform-origin: center center; will-change: transform; }
+.photo-modal-card:fullscreen { width: 100% !important; height: 100%; max-height: none; }
+.photo-modal-card:fullscreen .photo-stage { flex: 1; height: auto; }
 
 .photo-loading { position: absolute; font-family: var(--font-mono); font-size: 12px; color: var(--cyan-bright); background: rgba(8, 12, 18, 0.8); padding: 8px 14px; border-radius: 999px; }
 
@@ -975,7 +997,7 @@ kbd {
                 <li>Enter the address shown on the phone and click <strong>Open Player</strong> — it opens directly on your Wi-Fi with zero browser blocks.</li>
               </ol>
               <div class="launcher-download-card" id="launcherDownloadCard">
-                <a class="btn btn-outline btn-apk" id="btnDownloadApk" href="./AirMedia-Server.apk" download="AirMedia-Server.apk">
+                <a class="btn btn-outline btn-apk" id="btnDownloadApk" href="https://github.com/shivam100-coder/AirMedia-Server/releases/download/latest/app-debug.apk" download="AirMedia-Server.apk">
                   &#8681; Download Android App (.apk)
                 </a>
                 <span class="launcher-apk-note">Direct APK (~20 MB) • Allow &ldquo;Install unknown apps&rdquo; on Android if prompted.</span>
@@ -1167,6 +1189,7 @@ kbd {
         <div class="modal-header-actions">
           <a class="icon-btn" id="btnVideoDownload" download title="Download video" aria-label="Download video">&#8681;</a>
           <button type="button" class="icon-btn" id="btnVideoFav" title="Toggle Favorite">&#9825;</button>
+          <button type="button" class="icon-btn danger" id="btnVideoDelete" title="Delete from phone" aria-label="Delete video from phone">&#128465;</button>
           <button type="button" class="icon-btn" id="btnCloseVideo" aria-label="Close video player">&#10005;</button>
         </div>
       </div>
@@ -1210,6 +1233,7 @@ kbd {
           <span class="counter-label" id="photoCounter"></span>
           <a class="icon-btn" id="btnPhotoDownload" download title="Download photo" aria-label="Download photo">&#8681;</a>
           <button type="button" class="icon-btn" id="btnPhotoFav" title="Toggle Favorite">&#9825;</button>
+          <button type="button" class="icon-btn danger" id="btnPhotoDelete" title="Delete from phone" aria-label="Delete photo from phone">&#128465;</button>
           <button type="button" class="icon-btn" id="btnZoomOut" title="Zoom out">−</button>
           <button type="button" class="icon-btn" id="btnZoomReset" title="Reset zoom">1:1</button>
           <button type="button" class="icon-btn" id="btnZoomIn" title="Zoom in">+</button>
@@ -1238,6 +1262,7 @@ kbd {
         </div>
         <div class="modal-header-actions">
           <button type="button" class="icon-btn" id="btnDocFav" title="Toggle Favorite">&#9825;</button>
+          <button type="button" class="icon-btn danger" id="btnDocDelete" title="Delete from phone" aria-label="Delete document from phone">&#128465;</button>
           <a class="icon-btn" id="btnDocOpenTab" target="_blank" rel="noopener noreferrer" title="Open in new tab" aria-label="Open in new tab">&#8599;</a>
           <a class="btn btn-primary btn-sm" id="btnDocDownload" download>Download</a>
           <button type="button" class="icon-btn" id="btnCloseDoc" aria-label="Close document viewer">&#10005;</button>
@@ -1434,6 +1459,7 @@ kbd {
     videoErrorBanner: document.getElementById("videoErrorBanner"),
     btnVideoDownload: document.getElementById("btnVideoDownload"),
     btnVideoFav: document.getElementById("btnVideoFav"),
+    btnVideoDelete: document.getElementById("btnVideoDelete"),
     btnCloseVideo: document.getElementById("btnCloseVideo"),
     btnPrevVideo: document.getElementById("btnPrevVideo"),
     btnNextVideo: document.getElementById("btnNextVideo"),
@@ -1452,6 +1478,7 @@ kbd {
     photoLoading: document.getElementById("photoLoading"),
     btnPhotoDownload: document.getElementById("btnPhotoDownload"),
     btnPhotoFav: document.getElementById("btnPhotoFav"),
+    btnPhotoDelete: document.getElementById("btnPhotoDelete"),
     btnZoomOut: document.getElementById("btnZoomOut"),
     btnZoomReset: document.getElementById("btnZoomReset"),
     btnZoomIn: document.getElementById("btnZoomIn"),
@@ -1464,6 +1491,7 @@ kbd {
     docTitle: document.getElementById("docTitle"),
     docMeta: document.getElementById("docMeta"),
     btnDocFav: document.getElementById("btnDocFav"),
+    btnDocDelete: document.getElementById("btnDocDelete"),
     btnDocOpenTab: document.getElementById("btnDocOpenTab"),
     btnDocDownload: document.getElementById("btnDocDownload"),
     btnCloseDoc: document.getElementById("btnCloseDoc"),
@@ -1967,6 +1995,64 @@ kbd {
     }
   }
 
+  // Delete from dashboard: removes the file from the phone itself.
+  // Photos/videos/audio may need one confirmation tap inside the phone app
+  // (Android rule); PDFs/documents delete directly.
+  async function deleteMediaItem(item, triggerBtn) {
+    if (!item) return;
+    const ok = window.confirm(
+      `Delete "${item.name}" from your phone permanently?\n\nThis removes the original file from the phone, not just from this list.`
+    );
+    if (!ok) return;
+    if (triggerBtn) triggerBtn.disabled = true;
+    try {
+      const res = await apiFetch(`/api/media/${item.id}`, { method: "DELETE" });
+      const status = res.data && res.data.status;
+      if (status === "needs_phone_confirmation") {
+        toast("Confirm on your phone: open the AirMedia app and tap Allow delete", "info");
+        pollUntilDeleted(item);
+      } else {
+        onItemDeleted(item);
+      }
+    } catch (err) {
+      toast(err.message || "Delete failed", "err");
+    } finally {
+      if (triggerBtn) triggerBtn.disabled = false;
+    }
+  }
+
+  function pollUntilDeleted(item) {
+    let tries = 0;
+    const timer = setInterval(async () => {
+      tries += 1;
+      if (tries > 40) { clearInterval(timer); return; }
+      try {
+        await apiFetch(`/api/media/${item.id}`);
+      } catch (err) {
+        // Item is gone from the phone once the detail request fails with 404.
+        if (String(err.message || "").toLowerCase().includes("not found") ||
+            String(err.message || "").toLowerCase().includes("unavailable")) {
+          clearInterval(timer);
+          onItemDeleted(item);
+        }
+      }
+    }, 3000);
+  }
+
+  function onItemDeleted(item) {
+    state.favorites = state.favorites.filter((it) => it.id !== item.id);
+    state.recent = state.recent.filter((it) => it.id !== item.id);
+    delete state.resumeMap[item.id];
+    saveJson(STORAGE_KEYS.FAVORITES, state.favorites);
+    saveJson(STORAGE_KEYS.RECENT, state.recent);
+    saveJson(STORAGE_KEYS.RESUME, state.resumeMap);
+    if (!els.photoModal.hidden) closePhotoModal();
+    if (!els.videoModal.hidden) closeVideoModal();
+    if (!els.docModal.hidden) closeDocumentModal();
+    toast(`Deleted from phone: ${item.name}`, "ok");
+    loadCurrentSection();
+  }
+
   function renderMediaGrid(container, items, emptyMessage, allowRemoveRecent = false) {
     container.textContent = "";
     if (!items || items.length === 0) {
@@ -2080,6 +2166,16 @@ kbd {
 
       body.appendChild(title);
       body.appendChild(meta);
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "card-delete-btn";
+      deleteBtn.textContent = "Delete from phone";
+      deleteBtn.title = "Delete this file from the phone";
+      deleteBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        deleteMediaItem(item, deleteBtn);
+      });
+      body.appendChild(deleteBtn);
       card.appendChild(thumbWrap);
       card.appendChild(body);
       card.addEventListener("click", () => openMediaItem(item, items));
@@ -2263,9 +2359,13 @@ kbd {
     els.btnPhotoDownload.setAttribute("download", item.name);
     els.photoLoading.textContent = "Loading original…";
     els.photoLoading.hidden = false;
+    els.photoModalCard.style.width = "";
     els.photoModal.hidden = false;
 
-    els.photoElement.onload = () => { els.photoLoading.hidden = true; };
+    els.photoElement.onload = () => {
+      els.photoLoading.hidden = true;
+      fitPhotoCardToRatio();
+    };
     els.photoElement.onerror = () => {
       els.photoLoading.hidden = false;
       els.photoLoading.textContent = "Could not load original photo.";
@@ -2274,6 +2374,19 @@ kbd {
 
     els.btnPrevPhoto.disabled = state.photoIndex <= 0;
     els.btnNextPhoto.disabled = state.photoIndex < 0 || state.photoIndex >= state.photoList.length - 1;
+  }
+
+  // Size the preview card from the photo's own aspect ratio, so a portrait
+  // photo opens in a tall card and a landscape photo in a wide card.
+  function fitPhotoCardToRatio() {
+    const img = els.photoElement;
+    if (!img.naturalWidth || !img.naturalHeight) return;
+    const ratio = img.naturalWidth / img.naturalHeight;
+    const stageH = window.innerHeight * 0.74;
+    const maxW = Math.min(1140, window.innerWidth * 0.96);
+    const minW = Math.min(680, maxW);
+    const idealW = stageH * ratio;
+    els.photoModalCard.style.width = `${Math.round(Math.max(minW, Math.min(maxW, idealW)))}px`;
   }
 
   function closePhotoModal() {
@@ -2557,6 +2670,9 @@ kbd {
     els.btnVideoFav.textContent = active ? "♥" : "♡";
     els.btnVideoFav.classList.toggle("active", active);
   });
+  els.btnVideoDelete.addEventListener("click", () => {
+    deleteMediaItem(state.videoList[state.videoIndex], els.btnVideoDelete);
+  });
   els.btnPrevVideo.addEventListener("click", () => {
     if (state.videoIndex > 0) { state.videoIndex--; openVideoModal(state.videoList[state.videoIndex]); }
   });
@@ -2583,6 +2699,9 @@ kbd {
     const active = toggleFavorite(item);
     els.btnPhotoFav.textContent = active ? "♥" : "♡";
     els.btnPhotoFav.classList.toggle("active", active);
+  });
+  els.btnPhotoDelete.addEventListener("click", () => {
+    deleteMediaItem(state.photoList[state.photoIndex], els.btnPhotoDelete);
   });
   els.btnZoomIn.addEventListener("click", () => adjustPhotoZoom(0.35));
   els.btnZoomOut.addEventListener("click", () => adjustPhotoZoom(-0.35));
@@ -2678,6 +2797,9 @@ kbd {
 
   // Document Modal Controls
   els.btnCloseDoc.addEventListener("click", closeDocumentModal);
+  els.btnDocDelete.addEventListener("click", () => {
+    deleteMediaItem(activeDocItem, els.btnDocDelete);
+  });
   els.btnDocFav.addEventListener("click", () => {
     if (!activeDocItem) return;
     const active = toggleFavorite(activeDocItem);

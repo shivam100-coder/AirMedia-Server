@@ -120,7 +120,7 @@
                 <li>Enter the address shown on the phone and click <strong>Open Player</strong> — it opens directly on your Wi-Fi with zero browser blocks.</li>
               </ol>
               <div class="launcher-download-card" id="launcherDownloadCard">
-                <a class="btn btn-outline btn-apk" id="btnDownloadApk" href="./AirMedia-Server.apk" download="AirMedia-Server.apk">
+                <a class="btn btn-outline btn-apk" id="btnDownloadApk" href="https://github.com/shivam100-coder/AirMedia-Server/releases/download/latest/app-debug.apk" download="AirMedia-Server.apk">
                   &#8681; Download Android App (.apk)
                 </a>
                 <span class="launcher-apk-note">Direct APK (~20 MB) • Allow &ldquo;Install unknown apps&rdquo; on Android if prompted.</span>
@@ -312,6 +312,7 @@
         <div class="modal-header-actions">
           <a class="icon-btn" id="btnVideoDownload" download title="Download video" aria-label="Download video">&#8681;</a>
           <button type="button" class="icon-btn" id="btnVideoFav" title="Toggle Favorite">&#9825;</button>
+          <button type="button" class="icon-btn danger" id="btnVideoDelete" title="Delete from phone" aria-label="Delete video from phone">&#128465;</button>
           <button type="button" class="icon-btn" id="btnCloseVideo" aria-label="Close video player">&#10005;</button>
         </div>
       </div>
@@ -355,6 +356,7 @@
           <span class="counter-label" id="photoCounter"></span>
           <a class="icon-btn" id="btnPhotoDownload" download title="Download photo" aria-label="Download photo">&#8681;</a>
           <button type="button" class="icon-btn" id="btnPhotoFav" title="Toggle Favorite">&#9825;</button>
+          <button type="button" class="icon-btn danger" id="btnPhotoDelete" title="Delete from phone" aria-label="Delete photo from phone">&#128465;</button>
           <button type="button" class="icon-btn" id="btnZoomOut" title="Zoom out">−</button>
           <button type="button" class="icon-btn" id="btnZoomReset" title="Reset zoom">1:1</button>
           <button type="button" class="icon-btn" id="btnZoomIn" title="Zoom in">+</button>
@@ -383,6 +385,7 @@
         </div>
         <div class="modal-header-actions">
           <button type="button" class="icon-btn" id="btnDocFav" title="Toggle Favorite">&#9825;</button>
+          <button type="button" class="icon-btn danger" id="btnDocDelete" title="Delete from phone" aria-label="Delete document from phone">&#128465;</button>
           <a class="icon-btn" id="btnDocOpenTab" target="_blank" rel="noopener noreferrer" title="Open in new tab" aria-label="Open in new tab">&#8599;</a>
           <a class="btn btn-primary btn-sm" id="btnDocDownload" download>Download</a>
           <button type="button" class="icon-btn" id="btnCloseDoc" aria-label="Close document viewer">&#10005;</button>
