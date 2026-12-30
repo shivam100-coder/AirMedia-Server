@@ -571,10 +571,13 @@
           left[i] = view.getInt16(i * 4, true) / 32768;
           right[i] = view.getInt16(i * 4 + 2, true) / 32768;
         }
+        // Drift correction: if sound has fallen far behind the picture,
+        // drop this chunk so it catches up instead of staying late.
+        if ((screenSound.nextTime || 0) - ctx.currentTime > 0.45) continue;
         const source = ctx.createBufferSource();
         source.buffer = buffer;
         source.connect(ctx.destination);
-        const startAt = Math.max(ctx.currentTime + 0.25, screenSound.nextTime || 0);
+        const startAt = Math.max(ctx.currentTime + 0.12, screenSound.nextTime || 0);
         source.start(startAt);
         screenSound.nextTime = startAt + buffer.duration;
       }
