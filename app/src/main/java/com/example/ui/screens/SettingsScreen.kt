@@ -423,9 +423,9 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            if (uiState.updateInfo != null && uiState.updateInfo.notes.isNotBlank()) {
+                            if (!uiState.updateInfo?.notes.isNullOrBlank()) {
                                 Text(
-                                    text = uiState.updateInfo.notes,
+                                    text = uiState.updateInfo?.notes.orEmpty(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -437,7 +437,7 @@ fun SettingsScreen(
                             onClick = onDownloadUpdate,
                             modifier = Modifier.fillMaxWidth().testTag("download_update_button")
                         ) {
-                            Text("Download update ${uiState.updateInfo.versionName}")
+                            Text("Download update ${uiState.updateInfo?.versionName.orEmpty()}")
                         }
                     } else {
                         OutlinedButton(

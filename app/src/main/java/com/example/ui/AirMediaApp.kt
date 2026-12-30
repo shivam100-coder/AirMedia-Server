@@ -260,8 +260,7 @@ fun AirMediaApp(
         )
     }
 
-    if (uiState.updateInfo != null && !uiState.updateDismissed) {
-        val info = uiState.updateInfo
+    if (!uiState.updateDismissed) uiState.updateInfo?.let { info ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissUpdate() },
             title = { Text("Update available") },
