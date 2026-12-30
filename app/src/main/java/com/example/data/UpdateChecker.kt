@@ -23,13 +23,26 @@ data class UpdateInfo(
  * or when the user taps "Check for update" in Settings.
  */
 object UpdateChecker {
-    private const val VERSION_URL =
-        "https://shivam100-coder.github.io/AirMedia-Server/version.json"
+    // Both paths are tried: GitHub Pages may serve the Web folder as the
+    // site root or the repository root, depending on deployment source.
+    private val VERSION_URLS = listOf(
+        "https://shivam100-coder.github.io/AirMedia-Server/version.json",
+        "https://shivam100-coder.github.io/AirMedia-Server/Web/version.json"
+    )
 
-    suspend fun checkForUpdate(): UpdateInfo? = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(): UpdateInfo? {
+        for (versionUrl in VERSION_URLS) {
+            val info = fetchUpdateInfo(versionUrl)
+            if (info != null) return info
+        }
+        return null
+    }
+
+    private suspend fun fetchUpdateInfo(versionUrl: String): UpdateInfo? =
+        withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
-            val url = URL("$VERSION_URL?t=${System.currentTimeMillis()}")
+            val url = URL("$versionUrl?t=${System.currentTimeMillis()}")
             connection = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8000
                 readTimeout = 8000
