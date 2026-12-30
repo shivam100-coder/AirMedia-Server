@@ -153,8 +153,6 @@ object ScreenMirrorManager {
     private var densityDpi: Int = 0
 
     private fun scaledSize(metrics: DisplayMetrics): Pair<Int, Int> {
-        // Cap the long side at 1280px: sharp enough for a laptop window,
-        // light enough for local Wi-Fi MJPEG at ~20 fps.
         val maxSide = 1280
         val scale = minOf(1f, maxSide.toFloat() / maxOf(metrics.widthPixels, metrics.heightPixels))
         val width = (metrics.widthPixels * scale).toInt().coerceAtLeast(2) and 1.inv()
@@ -195,7 +193,6 @@ object ScreenMirrorManager {
                     frameLock.notifyAll()
                 }
             } catch (_: Exception) {
-                // A dropped frame is fine; the next one replaces it.
             } finally {
                 image.close()
             }
@@ -203,7 +200,6 @@ object ScreenMirrorManager {
         return reader
     }
 
-    /** Follow phone rotation so landscape video fills the laptop screen. */
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
@@ -217,6 +213,42 @@ object ScreenMirrorManager {
         val display = virtualDisplay ?: return
         val handler = mirrorHandler ?: return
         try {
+            val windowManager =
+                context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            @Suppress("DEPRECATION")
+            val metrics = DisplayMetrics().also {
+                windowManager.defaultDisplay.getRealMetrics(it)
+            }
+            val (width, height) = scaledSize(metrics)
+            if (width == currentWidth && height == currentHeight) return
+            val newReader = createReader(width, height, handler)
+            val oldReader = imageReader
+            display.resize(width, height, densityDpi)
+            display.setSurface(newReader.surface)
+            imageReader = newReader
+            currentWidth = width
+            currentHeight = height
+            try { oldReader?.close() } catch (_: Exception) {}
+        } catch (_: Exception) {
+        }
+    }
+
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            stopInternal()
+        }
+    }
+
+    fun start(context: Context, resultCode: Int, data: Intent): Boolean {
+        stopInternal()
+        return try {
+            val manager =
+                context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val mediaProjection = manager.getMediaProjection(resultCode, data)
+                ?: return false
+            projection = mediaProjection
+            mediaProjection.registerCallback(projectionCallback, null)
+
             appContext = context.applicationContext
             val windowManager =
                 context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
