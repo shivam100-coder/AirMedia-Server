@@ -142,9 +142,9 @@ fun AirMediaApp(
         val data = result.data
         if (result.resultCode == Activity.RESULT_OK && data != null) {
             com.example.service.ScreenMirrorService.start(context, result.resultCode, data)
-            showMessage("Screen mirror starting. Open the Screen Mirror page on your laptop.")
+            scope.launch { snackbarHostState.showSnackbar("Screen mirror starting. Open the Screen Mirror page on your laptop.") }
         } else {
-            showMessage("Screen mirror permission was not allowed")
+            scope.launch { snackbarHostState.showSnackbar("Screen mirror permission was not allowed") }
         }
     }
 
