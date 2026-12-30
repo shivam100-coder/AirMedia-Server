@@ -115,8 +115,6 @@
     btnScreenSound: document.getElementById("btnScreenSound"),
     btnScreenRecord: document.getElementById("btnScreenRecord"),
     screenQuality: document.getElementById("screenQuality"),
-    screenControlText: document.getElementById("screenControlText"),
-    btnScreenSendText: document.getElementById("btnScreenSendText"),
     settingsServerUrl: document.getElementById("settingsServerUrl"),
     btnSettingsTest: document.getElementById("btnSettingsTest"),
     btnSettingsSaveUrl: document.getElementById("btnSettingsSaveUrl"),
@@ -605,53 +603,15 @@
   if (els.btnScreenSound) els.btnScreenSound.addEventListener("click", toggleScreenSound);
 
 
-  // Phone control + quality + recording for the Screen Mirror page.
+  // Mirror quality + recording for the Screen Mirror page.
   async function controlPost(path, body) {
     try {
       await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
       return true;
     } catch (e) {
-      toast(e.message || "Phone control failed");
+      toast(e.message || "Mirror setting failed");
       return false;
     }
-  }
-  function mirrorPoint(event) {
-    const img = els.screenMirrorImg;
-    const rect = img.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    // Account for object-fit: contain letterboxing inside the img box.
-    const naturalRatio = (img.naturalWidth || rect.width) / (img.naturalHeight || rect.height);
-    const boxRatio = rect.width / rect.height;
-    let drawW = rect.width, drawH = rect.height, offX = 0, offY = 0;
-    if (naturalRatio > boxRatio) { drawH = rect.width / naturalRatio; offY = (rect.height - drawH) / 2; }
-    else { drawW = rect.height * naturalRatio; offX = (rect.width - drawW) / 2; }
-    const x = (event.clientX - rect.left - offX) / drawW;
-    const y = (event.clientY - rect.top - offY) / drawH;
-    if (x < 0 || x > 1 || y < 0 || y > 1) return null;
-    return { x, y };
-  }
-  if (els.screenMirrorImg) {
-    let dragStart = null;
-    els.screenMirrorImg.style.cursor = "pointer";
-    els.screenMirrorImg.addEventListener("pointerdown", (e) => { dragStart = mirrorPoint(e); });
-    els.screenMirrorImg.addEventListener("pointerup", (e) => {
-      const end = mirrorPoint(e);
-      if (!dragStart || !end) { dragStart = null; return; }
-      const dx = Math.abs(end.x - dragStart.x), dy = Math.abs(end.y - dragStart.y);
-      if (dx < 0.02 && dy < 0.02) controlPost("/api/control/tap", end);
-      else controlPost("/api/control/swipe", { fromX: dragStart.x, fromY: dragStart.y, toX: end.x, toY: end.y, durationMs: 280 });
-      dragStart = null;
-    });
-  }
-  document.querySelectorAll("[data-control-global]").forEach((btn) => {
-    btn.addEventListener("click", () => controlPost("/api/control/global", { action: btn.dataset.controlGlobal }));
-  });
-  if (els.btnScreenSendText) {
-    els.btnScreenSendText.addEventListener("click", async () => {
-      const text = els.screenControlText ? els.screenControlText.value : "";
-      if (!text) return;
-      if (await controlPost("/api/control/text", { text })) els.screenControlText.value = "";
-    });
   }
   if (els.screenQuality) {
     els.screenQuality.addEventListener("change", () => {

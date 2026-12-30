@@ -1,6 +1,5 @@
 <resources>
     <string name="app_name">AirMedia Server</string>
-    <string name="accessibility_service_description">Lets your paired laptop control this phone during AirMedia screen mirror: tap, scroll, Back/Home and typing. It only acts on commands from your paired dashboard.</string>
     <string name="notification_channel_name">Media Server Status</string>
     <string name="notification_channel_desc">Shows when AirMedia Server is actively streaming media over local Wi-Fi.</string>
     <string name="notification_title_running">AirMedia Server is running</string>
