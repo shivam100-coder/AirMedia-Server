@@ -422,6 +422,15 @@ fun AirMediaApp(
                                         )
                                     }
                                 },
+                                onOpenBatterySettings = {
+                                    try {
+                                        context.startActivity(
+                                            Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                        )
+                                    } catch (_: Exception) {
+                                        showMessage("Battery settings could not open")
+                                    }
+                                },
                                 onStopScreenMirror = {
                                     com.example.service.ScreenMirrorService.stop(context)
                                     showMessage("Screen mirror stopped")

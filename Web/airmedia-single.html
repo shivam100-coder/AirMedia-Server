@@ -1884,6 +1884,15 @@ kbd {
         if (active && !els.screenMirrorImg.src) {
           els.screenMirrorImg.src = buildMediaUrl("/api/screen/stream") + "&t=" + Date.now();
         }
+        els.screenMirrorImg.onerror = () => {
+          if (state.section === "screen") {
+            setTimeout(() => {
+              if (state.section === "screen") {
+                els.screenMirrorImg.src = buildMediaUrl("/api/screen/stream") + "&t=" + Date.now();
+              }
+            }, 2000);
+          }
+        };
         if (!active && els.screenMirrorImg.src) els.screenMirrorImg.removeAttribute("src");
       }
     } catch (e) { /* server unreachable; next poll retries */ }
@@ -2528,17 +2537,54 @@ kbd {
     };
 
     els.videoElement.onerror = () => {
+      if (reconnectTries < 30 && !els.videoModal.hidden) {
+        setTimeout(reconnectVideo, 1500);
+        return;
+      }
       els.videoSpinner.hidden = true;
       els.videoErrorBanner.hidden = false;
       els.videoErrorBanner.textContent =
         `Unable to play "${item.name}". Your browser may not support this codec (${item.mimeType}) or the phone server became unreachable.`;
     };
+    // Auto-reconnect: if the stream stalls (phone moved away, Wi-Fi dip),
+    // reload the same video at the same spot instead of stopping.
+    let reconnectTries = 0;
+    let lastProgressAt = Date.now();
+    let lastTimeSeen = 0;
+    const reconnectVideo = () => {
+      if (els.videoModal.hidden || reconnectTries >= 30) return;
+      reconnectTries += 1;
+      const at = Math.max(0, els.videoElement.currentTime || lastTimeSeen || 0);
+      els.videoSpinner.hidden = false;
+      toast("Connection ruk gaya, dobara jod raha hu…");
+      els.videoElement.src = url + (url.includes("?") ? "&" : "?") + "retry=" + Date.now();
+      els.videoElement.onloadedmetadata = () => {
+        if (at > 2 && at < els.videoElement.duration - 2) els.videoElement.currentTime = at;
+        els.videoElement.play().catch(() => {});
+      };
+      lastProgressAt = Date.now();
+    };
+    if (state.videoWatchdog) clearInterval(state.videoWatchdog);
+    state.videoWatchdog = setInterval(() => {
+      if (els.videoModal.hidden) { clearInterval(state.videoWatchdog); state.videoWatchdog = null; return; }
+      const v = els.videoElement;
+      if (!v.paused && !v.ended && v.readyState >= 2 && Math.abs(v.currentTime - lastTimeSeen) > 0.2) {
+        lastTimeSeen = v.currentTime;
+        lastProgressAt = Date.now();
+        reconnectTries = 0;
+      } else if (!v.paused && !v.ended && Date.now() - lastProgressAt > 9000) {
+        reconnectVideo();
+      }
+    }, 2000);
+    state.reconnectVideo = reconnectVideo;
+
 
     els.btnPrevVideo.disabled = state.videoIndex <= 0;
     els.btnNextVideo.disabled = state.videoIndex < 0 || state.videoIndex >= state.videoList.length - 1;
   }
 
   function closeVideoModal() {
+    if (state.videoWatchdog) { clearInterval(state.videoWatchdog); state.videoWatchdog = null; }
     els.videoElement.pause();
     els.videoElement.removeAttribute("src");
     els.videoElement.load();

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.net.wifi.WifiManager
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import com.example.model.ServerConfig
@@ -55,6 +56,7 @@ class MediaServerService : Service() {
     private var networkWatchJob: Job? = null
     private var httpServer: LocalMediaHttpServer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiLock: WifiManager.WifiLock? = null
     private var currentPort: Int = ServerConfig.DEFAULT_PORT
     private var startedAtMs: Long = 0L
 
@@ -253,6 +255,7 @@ class MediaServerService : Service() {
     }
 
     private fun acquireWakeLock() {
+        acquireWifiLock()
         if (wakeLock?.isHeld == true) return
         val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AirMediaServer::HttpWakeLock").apply {
@@ -262,7 +265,35 @@ class MediaServerService : Service() {
         }
     }
 
+    private fun acquireWifiLock() {
+        if (wifiLock?.isHeld == true) return
+        try {
+            val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
+            @Suppress("DEPRECATION")
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+            } else {
+                WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            }
+            wifiLock = wm.createWifiLock(mode, "AirMediaServer::WifiLock").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseWifiLock() {
+        try {
+            if (wifiLock?.isHeld == true) wifiLock?.release()
+        } catch (_: Exception) {
+        } finally {
+            wifiLock = null
+        }
+    }
+
     private fun releaseWakeLock() {
+        releaseWifiLock()
         try {
             if (wakeLock?.isHeld == true) {
                 wakeLock?.release()

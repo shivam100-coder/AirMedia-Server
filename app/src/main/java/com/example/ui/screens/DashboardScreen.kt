@@ -97,6 +97,7 @@ fun DashboardScreen(
     onRevokeAllClients: () -> Unit,
     onStartScreenMirror: () -> Unit = {},
     onStopScreenMirror: () -> Unit = {},
+    onOpenBatterySettings: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val status = uiState.serverStatus
@@ -300,6 +301,17 @@ fun DashboardScreen(
                     color = ObsidianSurface,
                     border = BorderStroke(
                         1.dp,
+                                                if (!uiState.batteryOptimizationIgnored) {
+                            Text(
+                                text = "Movie beech me rukti hai? Battery saving band karo, warna phone app ko peeche band kar deta hai.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            OutlinedButton(
+                                onClick = onOpenBatterySettings,
+                                modifier = Modifier.fillMaxWidth().testTag("battery_fix_button")
+                            ) { Text("Battery saving band karo (movie rukegi nahi)") }
+                        }
                         if (uiState.screenMirrorActive) CyanPrimary.copy(alpha = 0.55f) else ObsidianBorder
                     ),
                     modifier = Modifier.fillMaxWidth()
