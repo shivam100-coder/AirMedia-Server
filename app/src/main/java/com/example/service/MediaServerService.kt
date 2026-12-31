@@ -62,6 +62,16 @@ class MediaServerService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep streaming in the background even if the app is swiped away
+        // or the screen is off. Only the Stop button/notification stops it.
+        if (httpServer?.isRunning == true) {
+            acquireWakeLock()
+            updateNotification("Streaming over local Wi-Fi", null)
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {

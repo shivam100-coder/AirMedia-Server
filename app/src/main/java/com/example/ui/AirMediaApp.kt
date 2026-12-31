@@ -424,9 +424,18 @@ fun AirMediaApp(
                                 },
                                 onOpenBatterySettings = {
                                     try {
-                                        context.startActivity(
-                                            Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                        )
+                                        try {
+                                            context.startActivity(
+                                                Intent(
+                                                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                                    android.net.Uri.parse("package:" + context.packageName)
+                                                )
+                                            )
+                                        } catch (_: Exception) {
+                                            context.startActivity(
+                                                Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                            )
+                                        }
                                     } catch (_: Exception) {
                                         showMessage("Battery settings could not open")
                                     }
